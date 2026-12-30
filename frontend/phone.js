@@ -9,6 +9,8 @@ const PC = { thinking: "MODO가 답을 준비하고 있어요", processing: "MOD
 let link = null; // 지금 통로
 let recording = null; // 녹음 중이면 멈추는 도구
 let timer; // 소리 크기를 보내는 반복
+let sendNow = null; // 말을 시작한 뒤에 바로 보내는 기능
+let spoke = false; // 말을 시작했는지
 
 function show(state, text) { // 마이크 상태 보여주기
   document.body.dataset.mic = state; // 상태 적기
@@ -35,11 +37,13 @@ function stop() { // 마이크 끄기
 
 async function talk() { // 말하기
   const job = recording = new AbortController(); // 이번 녹음
+  spoke = false; // 아직 말 전
   $("mine").textContent = ""; $("answer").textContent = ""; // 지난 내용 지우기
   show("listening", "듣고 있어요"); // 내 화면에 알리기
   link.send({ type: "mic", state: "listening" }); // PC에 알리기
   try { // 시도하기
-    const text = await hear(job.signal, (analyser) => { // 녹음하고 글자로 바꾸기
+    const text = await hear(job.signal, (analyser, finish) => { // 녹음하고 글자로 바꾸기
+      sendNow = finish; // 바로 보내기 기억
       const data = new Uint8Array(analyser.frequencyBinCount); // 소리 담을 곳
       timer = setInterval(() => { // 0.15초마다
         analyser.getByteFrequencyData(data); // 지금 소리
@@ -47,7 +51,9 @@ async function talk() { // 말하기
         $("mic").style.setProperty("--level", level.toFixed(2)); // 내 버튼에 보이기
         link.send({ type: "level", value: Number(level.toFixed(2)) }); // PC에도 보내기
       }, 150); // 반복 끝
-    }, () => {}, () => { // 녹음이 끝나면
+    }, ({ speaking }) => { // 진행 상황
+      if (speaking && !spoke) { spoke = true; $("mic").textContent = "다 말했어요"; } // 말을 시작하면 버튼 바꾸기
+    }, () => { // 녹음이 끝나면
       clearInterval(timer); // 소리 크기 보내기 멈추기
       $("mic").style.setProperty("--level", 0); // 테두리 원래대로
       show("processing", "내용을 이해하고 있어요"); // 내 화면
@@ -78,7 +84,11 @@ function open() { // 연결하기
 
 function disconnect() { link?.close(); link = null; status("off"); } // 연결 해제
 
-$("mic").onclick = () => { if (recording) { stop(); link.send({ type: "mic", state: "idle" }); } else talk(); }; // 말하기 버튼
+$("mic").onclick = () => { // 큰 버튼
+  if (!recording) return talk(); // 쉬는 중이면 말하기
+  if (spoke && document.body.dataset.mic === "listening") return sendNow(); // 말한 뒤에는 바로 보내기
+  stop(); link.send({ type: "mic", state: "idle" }); // 말 전이면 취소
+}; // 버튼 끝
 $("off").onclick = () => { stop(); link?.send({ type: "mic", state: "idle" }); disconnect(); }; // 연결 해제 버튼
 $("on").onclick = open; // 다시 연결 버튼
 document.addEventListener("visibilitychange", () => { if (document.hidden && recording) { stop(); link.send({ type: "mic", state: "idle" }); } }); // 화면을 벗어나면 마이크 끄기

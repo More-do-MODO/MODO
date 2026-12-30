@@ -6,7 +6,7 @@ export async function post(path, body, type, signal) {
     signal: AbortSignal.any([signal, AbortSignal.timeout(45000)])
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new Error(data?.error || "서비스에 연결하지 못했어요.");
+  if (!response.ok || !data) throw Object.assign(new Error(data?.error || "서비스에 연결하지 못했어요."), { status: response.status });
   return data;
 }
 
@@ -47,10 +47,10 @@ async function record(signal, onMeter, onTick) {
     const analyser = context.createAnalyser();
     analyser.fftSize = 256;
     source.connect(analyser);
-    onMeter(analyser);
     node = new AudioWorkletNode(context, "modo-voice", { channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1] });
     source.connect(node);
     node.connect(context.destination);
+    onMeter(analyser, () => node.port.postMessage("finish")); // 두 번째 값은 "지금 보내기" 기능
     const samples = await new Promise((resolve, reject) => {
       const fail = () => reject(new Error("마이크 입력이 중단됐어요. 다시 시도해 주세요."));
       timer = setTimeout(fail, 65000);
@@ -71,6 +71,9 @@ async function record(signal, onMeter, onTick) {
   }
 }
 
+// 잡음만 녹음됐을 때 음성 인식 모델이 자주 지어내는 문장입니다. 말하지 않은 것으로 처리합니다.
+const phantom = /^(?:시청해 ?주셔서 감사합니다|구독과 좋아요(?:를)? 부탁(?:드립니다|드려요)|MBC 뉴스 .{0,10}입니다)[.!]?$/;
+
 export async function hear(signal, onMeter, onTick, onProcessing) {
   const { samples, rate } = await record(signal, onMeter, onTick);
   signal.throwIfAborted();
@@ -84,5 +87,6 @@ export async function hear(signal, onMeter, onTick, onProcessing) {
   const pcm = (await offline.startRendering()).getChannelData(0);
   signal.throwIfAborted();
   const { text } = await post("transcribe", wav16k(pcm), "audio/wav", signal);
+  if (phantom.test(text)) throw Object.assign(new Error("목소리가 잘 들리지 않았어요. 다시 말씀해 주세요."), { status: 422 });
   return text;
 }

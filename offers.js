@@ -143,7 +143,13 @@ function unverified(item, w) {
   return unknown;
 }
 
-export function rank(offers, w) {
+// 대화 스타일에 따른 추천 순서입니다. 값이 없는 상품은 뒤로 보냅니다.
+const taste = {
+  friend: (a, b) => (b.reviews ?? -1) - (a.reviews ?? -1),
+  expert: (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || (b.reviews ?? -1) - (a.reviews ?? -1)
+};
+
+export function rank(offers, w, persona) {
   const found = offers.filter(item => {
     if (item.type !== w.type) return false;
     // 검색어 일치만으로 상세 사양을 확정하지 않습니다.
@@ -168,6 +174,6 @@ export function rank(offers, w) {
       const difference = measurement(b.specs.배터리, "h") - measurement(a.specs.배터리, "h");
       if (difference) return difference;
     }
-    return a.price - b.price;
+    return taste[persona]?.(a, b) || a.price - b.price;
   });
 }

@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { referenceOffers, queryFor, naverOffers, rank } from "./offers.js";
 import { planTurn, explainResults, relevantFacts } from "./conversation.js";
 import { facts, FIELDS } from "./frontend/catalog.js";
+import { PERSONAS } from "./frontend/persona.js";
 
 // 품목은 정해 두지 않고, 짧은 상품 이름이면 모두 받습니다.
 const typeOK = v => typeof v === "string" && /^[가-힣a-zA-Z0-9 ]{1,20}$/.test(v) && v.trim() === v && v !== "" && !/\d{7}/.test(v);
@@ -77,7 +78,7 @@ async function recommend(plan, context, budget, provider) {
 
   const query = queryFor(w);
   const offers = provider.key ? await naverOffers(query, w.type, provider) : referenceOffers;
-  const ranked = rank(offers, w);
+  const ranked = rank(offers, w, provider.persona);
   if (!ranked.length) {
     const message = provider.key ? "이 검색어로는 네이버에서 가격을 확인할 수 있는 상품을 찾지 못했어요."
       : isDevice(w.type) ? "저장된 참고 상품에는 이 조건에 맞는 제품이 없어요."
@@ -135,7 +136,8 @@ function decide(plan, context, budget, provider) {
 
 export async function shop(data, ai, model, provider = {}) {
   if (!validText(data?.question, 500)) return null;
-  const { question, budget = 0, history = [], context = {} } = data;
+  const { question, budget = 0, history = [], context = {}, persona = "basic" } = data;
+  if (!Object.hasOwn(PERSONAS, persona)) return null;
   if (!isObject(context) || !(budget === 0 || (Number.isInteger(budget) && validMax(budget))) ||
       !Array.isArray(history) || history.length > 5 ||
       !history.every(h => validText(h?.question, 500) && validText(h?.answer, 500))) return null;
@@ -160,7 +162,7 @@ export async function shop(data, ai, model, provider = {}) {
   const plan = await planTurn(ai, model, {
     wants, asked, candidates: relevantFacts(candidates, question, turns),
     focus: focus + 1, defaultBudget: budget || null, history: turns, question
-  });
+  }, persona);
   if (!actions.includes(plan.action)) throw new Error("Invalid AI action");
   // 용어 설명 등 이전 문답의 배열을 새 검색에 끌어오지 않습니다. 기존에 선택한 배열은 유지합니다.
   if (plan.action === "search" && turns.length && !asked && (plan.small || plan.keypad)) {
@@ -171,7 +173,7 @@ export async function shop(data, ai, model, provider = {}) {
       delete plan.keypad;
     }
   }
-  const result = await decide(plan, state, budget, provider);
+  const result = await decide(plan, state, budget, { ...provider, persona });
   if (!result.query) {
     if (["search", "reply", "explain", "compare"].includes(plan.action)) result.suggestions = plan.suggestions;
     return result;
@@ -185,7 +187,7 @@ export async function shop(data, ai, model, provider = {}) {
       question, history: turns, wants: result.context.wants, source, query: result.query,
       candidates: relevantFacts(result.context.details || found.map(describe), question, turns),
       minimumPrice: result.minimumPrice
-    });
+    }, persona);
     result.answer = advice.answer;
     result.suggestions = advice.suggestions;
     result.reasons = advice.reasons;

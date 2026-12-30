@@ -14,6 +14,8 @@ export function parseCommand(text, count = 0) { // 말에서 화면 명령 찾�
   if (!t || t.length > 30) return null; // 긴 말은 상담이나 검색으로 보고 AI에게 넘기기
   const only = (pattern) => new RegExp("^(?:" + pattern + ")(?: ?(?:해|해 줘|해줘|줘|줄래|주세요|가 줘|가줘|가자|가))?$").test(t); // 그 말만 했는지 보기
 
+  const style = t.match(/^(친한 친구|친구|꼼꼼한 전문가|전문가|알뜰 살림꾼|알뜰|기본)(?: ?도우미)?(?: ?(?:처럼|같이|말투|모드|스타일))(?:로)? ?(?:말해|바꿔|해|설정해)(?: ?(?:줘|주세요|줄래))?$/); // "친구처럼 말해 줘"
+  if (style) return { name: "persona", persona: /친구/.test(style[1]) ? "friend" : /전문가/.test(style[1]) ? "expert" : /알뜰/.test(style[1]) ? "saver" : "basic" }; // 대화 스타일 바꾸기
   if (only("그만|멈춰|조용히|그만 말해|그만 들어")) return { name: "stop" }; // 멈추기
   if (only("뒤로|뒤로 가|이전 화면(?:으로)?|돌아가|닫아|대화(?: 화면)?으로(?: 돌아가)?")) return { name: "back" }; // 뒤로 가기
   if (only("홈(?: 화면)?(?:으로)?|처음 화면(?:으로)?")) return { name: "home" }; // 처음 화면
