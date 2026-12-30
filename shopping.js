@@ -8,7 +8,7 @@ import { PERSONAS } from "./frontend/persona.js";
 const typeOK = v => typeof v === "string" && /^[가-힣a-zA-Z0-9 ]{1,20}$/.test(v) && v.trim() === v && v !== "" && !/\d{7}/.test(v);
 const features = ["quiet", "small", "keypad", "fit", "water"];
 const isDevice = type => Object.hasOwn(FIELDS, type);
-const actions = ["search", "raise", "explain", "compare", "save", "reply", "reset"];
+export const actions = ["search", "raise", "explain", "compare", "save", "reply", "reset"];
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const validMax = v => v === "any" || (Number.isSafeInteger(v) && v > 0 && v <= 1_000_000_000);
 const validText = (v, length) => typeof v === "string" && v.trim() && v.length <= length;

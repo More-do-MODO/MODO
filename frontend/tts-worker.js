@@ -7,11 +7,15 @@ const assets = new URL("./tts-assets/", import.meta.url);
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = { wasm: new URL("ort-wasm-simd-threaded.wasm", assets).href };
 
+let cpuOnly = false, onGpu = false; // GPU에서 실패하면 CPU만 써요
+
 async function load(id) {
   const read = await modelFiles(status => postMessage({id, ...status}));
   // GPU 모드(npm run dev:gpu)이고 브라우저가 GPU를 쓸 수 있으면 목소리도 GPU에서 만들어요
   const server = await fetch("/api/status").then(r => r.json()).catch(() => ({}));
-  const gpu = !!(server.gpu && navigator.gpu && await navigator.gpu.requestAdapter({powerPreference:"high-performance"}));
+  const gpu = !!(!cpuOnly && server.gpu && navigator.gpu && await navigator.gpu.requestAdapter({powerPreference:"high-performance"}));
+  onGpu = gpu; // 지금 GPU를 쓰는지 기억
+  ort = cpuOrt; // 기본은 CPU
   if (gpu) {
     ort = await import("./tts-assets/ort.webgpu.bundle.min.mjs");
     ort.env.wasm.numThreads = 1;
@@ -121,13 +125,18 @@ let model, active;
 self.onmessage = async ({data:{id, text, voice = "F3"}}) => {
   active = id;
   if (!text) return;
-  try {
-    if (!model) {
-      model = await load(id);
-      postMessage({id, ready:true});
+  for (;;) { // GPU에서 실패하면 CPU로 한 번 더
+    try {
+      if (!model) {
+        model = await load(id);
+        postMessage({id, ready:true});
+      }
+      if (id === active) await generate(id, text, voice);
+      return; // 성공
+    } catch (error) {
+      console.error("목소리 오류:", error); // F12 콘솔에서 이유 확인
+      if (!onGpu) return postMessage({id, error:error.message || "Speech synthesis failed"}); // CPU도 실패
+      cpuOnly = true; onGpu = false; model = undefined; // CPU로 처음부터
     }
-    if (id === active) await generate(id, text, voice);
-  } catch (error) {
-    postMessage({id, error:error.message || "Speech synthesis failed"});
   }
 };
