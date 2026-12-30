@@ -76,3 +76,23 @@ test("연결 요청은 같은 사이트의 올바른 방 번호만 받는다", a
   assert.equal((await go(`id=${id}&role=host`, {})).status, 426); // 일반 요청
   assert.equal(calls, 1); // 정상 요청만 방에 감
 }); // 끝
+
+test("대화 스타일은 AI 지시문과 추천 순서를 바꾼다", async () => { // 페르소나
+  const items = [["싼 컵", 1000, 3, 4.0], ["리뷰 많은 컵", 3000, 900, 4.2], ["평점 높은 컵", 2000, 10, 4.9]]; // 가짜 상품
+  const provider = { key: "k", origin: "https://modo.test", fetcher: async () => Response.json({ search_metadata: { status: "Success" }, shopping_results: items.map(([title, price, reviews, rating], i) => ({ title, price, reviews, rating, link: "https://example.com/" + i })) }) }; // 가짜 검색
+  const run = async (persona) => { // 한 번 요청
+    const systems = []; // AI가 받은 지시문
+    const ai = { run: (_, p) => { systems.push(p.messages[0].content); return { response: systems.length === 1 ? { action: "search", type: "컵" } : { answer: "골랐어", reasons: [] } }; } }; // 가짜 AI
+    const result = await shop({ question: "컵", persona }, ai, "qwen", provider); // 요청
+    return { first: result.items[0].name, systems }; // 첫 상품과 지시문
+  }; // 요청 끝
+  assert.equal((await run("saver")).first, "싼 컵"); // 저렴한 순
+  assert.equal((await run("friend")).first, "리뷰 많은 컵"); // 리뷰 순
+  assert.equal((await run("expert")).first, "평점 높은 컵"); // 평점 순
+  assert.ok((await run("friend")).systems.every((s) => s.includes("친한 친구"))); // 두 번 모두 스타일 적용
+  assert.ok((await run("basic")).systems.every((s) => !s.includes("대화 스타일:"))); // 기본은 그대로
+  assert.equal(await shop({ question: "컵", persona: "해커" }, { run() {} }, "qwen"), null); // 없는 스타일 거절
+  assert.deepEqual(parseCommand("친구처럼 말해 줘"), { name: "persona", persona: "friend" }); // 말로 바꾸기
+  assert.deepEqual(parseCommand("전문가 모드로 바꿔줘"), { name: "persona", persona: "expert" }); // 말로 바꾸기
+  assert.equal(parseCommand("친구 선물 추천해 줘"), null); // 검색은 그대로
+}); // 끝

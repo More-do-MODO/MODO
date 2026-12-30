@@ -4,12 +4,18 @@ import { Utterance } from "../frontend/utterance.js";
 import { sentences, spokenText } from "../frontend/pronunciation.js";
 import { voiceReader } from "../frontend/speech.js";
 
+// kind: "voice"는 150Hz 목소리 같은 소리, "noise"는 쏴 하는 잡음, "rumble"은 낮게 웅 하는 소음
 function audioTurn(rate = 48000) {
   const detector = new Utterance(rate);
-  function feed(seconds, volume = 0) {
-    const frame = new Float32Array(rate / 50).fill(volume);
+  let at = 0, seed = 1;
+  const random = () => (seed = seed * 48271 % 2147483647) / 2147483647 * 2 - 1;
+  function feed(seconds, volume = 0, kind = "voice") {
     const events = [];
     for (let i=0;i<Math.round(seconds*50);i++) {
+      const frame = Float32Array.from({length: rate / 50}, () => {
+        const t = at++ / rate;
+        return volume * (kind === "noise" ? random() : Math.sin(2 * Math.PI * (kind === "rumble" ? 30 : 150) * t));
+      });
       const event = detector.push(frame);
       if (event) events.push(event);
     }
@@ -18,21 +24,43 @@ function audioTurn(rate = 48000) {
   return {detector,feed};
 }
 
-test("speech must precede three continuous seconds of silence, shorter pauses reset", () => {
+test("speech is sent after four quiet seconds, and resumed speech restarts the wait", () => {
   for (const rate of [16000,44100,48000]) {
     const {detector,feed}=audioTurn(rate);
     assert.deepEqual(feed(5,0.001),[]);
-    assert.deepEqual(feed(0.5,0.1),["speech"]);
-    assert.deepEqual(feed(2.98),[]);
+    assert.deepEqual(feed(0.6,0.1),["speech"]);
+    assert.deepEqual(feed(3.8),[]);
     assert.deepEqual(feed(0.6,0.05),[]);
-    assert.deepEqual(feed(2.98),[]);
-    assert.deepEqual(feed(0.02),["audio"]);
-    assert.deepEqual(feed(4),[]);
-    assert.ok(detector.samples().length > rate*4);
-    assert.ok(detector.samples().length < rate*5);
+    assert.deepEqual(feed(3.8),[]);
+    assert.deepEqual(feed(0.4),["audio"]);
+    assert.deepEqual(feed(5),[]);
+    assert.ok(detector.samples().length > rate*5);
+    assert.ok(detector.samples().length < rate*6.5);
     detector.reset();
-    assert.deepEqual(feed(4),[]);
+    assert.deepEqual(feed(5),[]);
   }
+});
+
+test("steady noise and low rumble never start a turn", () => {
+  for (const kind of ["noise", "rumble"]) {
+    const {feed}=audioTurn();
+    assert.deepEqual(feed(30,0.1,kind),["timeout"], kind);
+  }
+});
+
+test("noise and short bumps after speech do not extend the turn", () => {
+  const {feed}=audioTurn();
+  assert.deepEqual(feed(0.6,0.1),["speech"]);
+  assert.deepEqual(feed(1.5,0.2,"noise"),[]);
+  assert.deepEqual(feed(0.06,0.2),[]);
+  assert.deepEqual(feed(2.6,0.05,"noise"),["audio"]);
+});
+
+test("the speaker can send right away, but not before speaking", () => {
+  const {detector,feed}=audioTurn();
+  assert.equal(detector.finish(), undefined);
+  feed(0.6,0.1);
+  assert.equal(detector.finish(), "audio");
 });
 
 test("empty or click-only sessions time out without an upload",()=>{
@@ -46,8 +74,8 @@ test("a late start preserves pre-roll and keeps captured audio at most 30s",()=>
   feed(25);
   assert.deepEqual(feed(31,0.04),["speech","audio"]);
   assert.equal(detector.samples().length,30*48000);
-  assert.equal(detector.samples()[0],0);
-  assert.ok(detector.samples().at(-1)>0);
+  assert.ok(detector.samples()[0] === 0);
+  assert.ok(detector.samples().some(v => v > 0));
 });
 
 test("Korean speech reads currency, decimals, model names and units", () => {

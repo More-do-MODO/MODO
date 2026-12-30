@@ -28,6 +28,15 @@ const recommendation = `${voice}
 - 후보가 없으면 reasons는 빈 배열입니다. minimumPrice가 있으면 검색 결과의 최저 표시 가격이 예산을 넘는 상황이에요. 금액을 알려 주고 사용자가 예산을 바꿀지 조건을 바꿀지 선택하게 하세요. 가격 자체를 찾지 못했으면 예산 탓으로 돌리지 말고 검색어를 바꿀 방법을 제안하세요.
 - source가 reference이면 저장해 둔 참고 가격임을 짧게 밝히세요. 사용자가 직접 보지 못할 수도 있으니 화면을 보라는 안내만으로 답을 대신하지 마세요.`;
 
+// 고른 대화 스타일은 지시문 끝에 덧붙입니다. 사실을 지어내지 않는 규칙과 출력 형식은 그대로입니다.
+const styles = {
+  basic: "",
+  friend: "말투는 친한 친구처럼 반말로 편하고 밝게 하세요. 위의 해요체 지시 대신 반말을 쓰고, reasons와 suggestions의 answer 문장도 같은 말투로 맞추세요. 어려운 용어는 풀어 말하고, 고르기 어려워하면 하나를 시원하게 집어 주세요.",
+  expert: "말투는 차분한 전문가처럼 정중한 합니다체로 하세요. 위의 해요체 지시 대신 합니다체를 씁니다. 확인된 사양을 근거로 장단점을 함께 말하고, 확인이 안 된 항목과 구매 전에 볼 점을 짚어 주세요.",
+  saver: "말투는 살림에 밝은 이웃처럼 해요체로 다정하게 하세요. 가격 차이를 원 단위로 짚고, 꼭 필요하지 않은 비싼 선택은 권하지 말며 더 저렴한 선택을 먼저 말하세요."
+};
+const styled = (instruction, persona) => styles[persona] ? instruction + "\n대화 스타일: " + styles[persona] : instruction;
+
 function line(value, limit) {
   if (typeof value !== "string") return "";
   const text = value.trim();
@@ -55,16 +64,16 @@ export function relevantFacts(candidates, question, turns) {
   return candidates.map(({ 평점, 리뷰, ...facts }) => facts);
 }
 
-export function planTurn(ai, model, input) {
-  return generate(ai, model, dialogue, input, 0.35);
+export function planTurn(ai, model, input, persona) {
+  return generate(ai, model, styled(dialogue, persona), input, 0.35);
 }
 
-export async function explainResults(ai, model, input) {
+export async function explainResults(ai, model, input, persona) {
   // 이미 찾아 둔 상품이 있으므로 부가 설명을 기다리다 전체 요청이 만료되지 않게 합니다.
   let timer, output;
   try {
     output = await Promise.race([
-      generate(ai, model, recommendation, input, 0.45),
+      generate(ai, model, styled(recommendation, persona), input, 0.45),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error("Recommendation timeout")), 15000);
       })
