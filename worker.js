@@ -1,6 +1,8 @@
 import { Buffer } from "node:buffer";
 import { shop } from "./shopping.js";
 import { SearchError } from "./offers.js";
+import { roomOK } from "./frontend/link.js";
+export { Room } from "./room.js";
 
 const STT = "@cf/openai/whisper-large-v3-turbo";
 const CHAT = "@cf/qwen/qwen3.8-27b";
@@ -35,6 +37,18 @@ async function transcribe(request, ai) {
   return text ? reply({ text }) : error("목소리가 잘 들리지 않았어요. 다시 말씀해 주세요.", 422);
 }
 
+// PC와 휴대폰을 같은 방에 연결합니다. 방 번호를 아는 기기만 들어올 수 있어요.
+async function joinRoom(request, env) {
+  const { searchParams, origin } = new URL(request.url);
+  if (request.headers.get("Upgrade") !== "websocket") return error("연결 방식이 올바르지 않아요.", 426);
+  if (request.headers.get("Origin") !== origin) return error("이 사이트에서만 요청할 수 있어요.", 403);
+  const id = searchParams.get("id");
+  if (!roomOK(id) || !["host", "phone"].includes(searchParams.get("role"))) return error("연결 주소를 확인해 주세요.", 400);
+  const { success } = await env.REQUESTS.limit({ key: "room:" + (request.headers.get("CF-Connecting-IP") || "local") });
+  if (!success) return error("요청이 많아요. 1분 후 다시 시도해 주세요.", 429);
+  return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(request);
+}
+
 export default {
   async fetch(request, env) {
     const { pathname, origin } = new URL(request.url);
@@ -42,6 +56,7 @@ export default {
     if (pathname === "/api/status" && request.method === "GET") {
       return reply({ catalog: apiKey ? "naver" : "reference" });
     }
+    if (pathname === "/api/room") return joinRoom(request, env);
     const speech = pathname === "/api/transcribe";
     if (!speech && pathname !== "/api/ask") return error("페이지를 찾을 수 없어요.", 404);
     if (request.method !== "POST") return error("POST 요청만 가능해요.", 405);

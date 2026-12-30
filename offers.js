@@ -1,4 +1,4 @@
-import { safeURL } from "./frontend/catalog.js";
+import { safeURL, FIELDS } from "./frontend/catalog.js";
 
 // 공개 상품 페이지에서 확인한 참고가입니다. 실시간 검색 결과와 섞지 않습니다.
 const references = [
@@ -19,7 +19,7 @@ export const referenceOffers = references.map(([type, name, price, code, specs])
 export function queryFor(w) {
   const keywords = w.type === "키보드"
     ? [w.quiet && "저소음", w.small && "미니", w.keypad && "풀배열"]
-    : [w.fit && "운동용", w.water && "방수"];
+    : w.type === "이어폰" ? [w.fit && "운동용", w.water && "방수"] : [];
   return [w.keyword, ...keywords, w.light && "경량", w.long && "장시간", w.type].filter(Boolean).join(" ");
 }
 
@@ -36,6 +36,8 @@ function specifications(name, additional, type) {
     const key = text(row?.title, 30);
     const value = text(row?.value, 45);
     if (!value) continue;
+    // 그 밖의 상품은 판매 정보에 적힌 항목을 네 개까지 그대로 보여 줍니다.
+    if (!FIELDS[type]) { if (key && Object.keys(specs).length < 4) specs[key] = value; continue; }
     if (/^(무게|제품무게|중량|이어버드 무게)$/.test(key)) specs.무게 = value;
     if (/^(배터리|사용시간|재생시간|1회충전시|음악재생시간)$/.test(key)) specs.배터리 = value;
     if (type === "키보드" && /^(키배열|배열|크기)$/.test(key)) specs.크기 = value;
@@ -47,7 +49,7 @@ function specifications(name, additional, type) {
     if (!/저소음\s*(?:아님|미지원)/.test(name) && /저소음|무소음|무음/.test(name)) specs.소음 ??= "저소음 표기";
     const layout = name.match(/미니|텐키리스|풀배열|컴팩트|콤팩트|숫자키패드/);
     if (layout) specs.크기 ??= layout[0];
-  } else {
+  } else if (type === "이어폰") {
     const ip = name.match(/IP[X0-6][1-9]/i);
     if (ip) specs.방수 ??= ip[0].toUpperCase();
     else if (/방수/.test(name) && !/방수\s*(?:불가|미지원|안됨)/.test(name)) specs.방수 ??= "방수 표기";
@@ -68,8 +70,10 @@ export function parseOffers(data, type) {
       const price = count(row?.price);
       const key = name.toLowerCase().replace(/\s+/g, "");
       if (!name || !link || !price || seen.has(key) || seen.has(link)) continue;
-      if (/키스킨|키캡만|키보드\s*(?:커버|파우치)|이어팁|이어폰\s*케이스|충전케이스\s*단품/.test(name)) continue;
-      if (type === "키보드" ? /이어폰/.test(name) : /키보드/.test(name)) continue;
+      // 키보드와 이어폰을 찾을 때만 부속품과 서로의 상품을 걸러 냅니다.
+      if (FIELDS[type] && /키스킨|키캡만|키보드\s*(?:커버|파우치)|이어팁|이어폰\s*케이스|충전케이스\s*단품/.test(name)) continue;
+      if (type === "키보드" && /이어폰/.test(name)) continue;
+      if (type === "이어폰" && /키보드/.test(name)) continue;
       seen.add(key);
       seen.add(link);
       const rating = Number(row.rating);
