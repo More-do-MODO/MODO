@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 대화 및 조건 해석 | [Qwen 3.8 27B](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/) | Workers AI의 `@cf/qwen/qwen3.8-27b` |
 | 한국어 음성 인식 | [Whisper Large v3 Turbo](https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/) | Workers AI의 `@cf/openai/whisper-large-v3-turbo` |
-| 한국어 음성 출력 | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) · 목소리 10개 | 브라우저의 Web Worker에서 ONNX Runtime Web의 WebAssembly CPU 백엔드로 실행 |
+| 한국어 음성 출력 | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) · 목소리 6종 | 브라우저의 Web Worker에서 ONNX Runtime Web의 WebAssembly CPU 백엔드로 실행 |
 
 ### 답변 읽기
 
@@ -37,7 +37,7 @@ PC 화면 위의 ‘휴대폰 마이크’를 누르고 QR 코드를 휴대폰�
 
 ## 목소리와 대화 스타일
 
-처음 화면에서 목소리(여성 5, 남성 5)와 대화 스타일을 고릅니다. 위쪽 ‘목소리’ 버튼으로 다시 바꿀 수 있습니다. 대화 스타일은 "친구처럼 말해 줘", "전문가 모드로 바꿔 줘"라고 말합니다. AI가 만드는 답의 말투가 바뀝니다. 친한 친구는 리뷰가 많은 상품을, 꼼꼼한 전문가는 평점이 높은 상품을 먼저 보여 줍니다. 화면의 고정 안내 문구는 같습니다.
+처음 화면에서 목소리(여성·남성 각각 높게, 보통, 낮게)와 대화 스타일을 고릅니다. 위쪽 ‘목소리’ 버튼으로 다시 바꿀 수 있습니다. 대화 스타일은 "친구처럼 말해 줘", "전문가 모드로 바꿔 줘"라고 말합니다. AI가 만드는 답의 말투가 바뀝니다. 친한 친구는 리뷰가 많은 상품을, 꼼꼼한 전문가는 평점이 높은 상품을 먼저 보여 줍니다. 화면의 고정 안내 문구는 같습니다.
 
 ## 준비 화면
 
