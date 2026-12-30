@@ -86,7 +86,11 @@ export default {
       // Do not log audio, conversation text or raw upstream errors.
       const limited = /\b(429|3036|3040)\b|quota|rate limit/i.test(err.message);
       if (limited) return error("AI 사용 한도에 도달했어요. 잠시 후 다시 시도해 주세요.", 429);
-      return error(speech ? "음성 인식에 실패했어요. 글로 질문해 주세요." : "AI에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.", 502);
+      const code = err.message.match(/\b[345]\d{3}\b/)?.[0]; // Cloudflare AI 오류 번호 (없을 수도 있어요)
+      const reason = [err.name, code].filter(Boolean).join(" "); // 내용은 빼고 오류 종류와 번호만
+      console.error("AI 실패:", reason); // 서버 기록에 남기기
+      const message = speech ? "음성 인식에 실패했어요. 글로 질문해 주세요." : "AI에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.";
+      return error(`${message} (원인: ${reason})`, 502); // 화면에도 원인 표시
     }
   }
 };
