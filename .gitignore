@@ -1,0 +1,7 @@
+node_modules/
+frontend/tts-assets/
+.wrangler/
+.dev.vars*
+.env*
+*.log
+.DS_Store
