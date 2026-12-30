@@ -14,6 +14,14 @@
 
 ![MODO 대화 화면](docs/screenshot-chat.png)
 
+‘휴대폰 마이크’를 누르면 QR 코드가 나옵니다. 휴대폰으로 찍으면 휴대폰이 마이크가 됩니다.
+
+![휴대폰 마이크 연결 화면](docs/screenshot-phone.png)
+
+마이페이지에서 자주 쓰는 예산, 관심 상품, 최근 검색을 볼 수 있습니다.
+
+![MODO 마이페이지](docs/screenshot-mypage.png)
+
 ## 발표 자료
 
 미니 해커톤 발표용 슬라이드입니다. [MODO-slides.pptx 내려받기](docs/MODO-slides.pptx)
