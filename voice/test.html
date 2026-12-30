@@ -1,0 +1,160 @@
+<!DOCTYPE html> <!-- 이 파일이 웹페이지라는 표시 -->
+<html lang="ko"> <!-- 한국어 페이지 시작 -->
+<head> <!-- 페이지 설정 부분 시작 -->
+<meta charset="UTF-8"> <!-- 한글이 깨지지 않게 함 -->
+<meta name="viewport" content="width=device-width, initial-scale=1"> <!-- 휴대폰에서도 크기가 맞게 함 -->
+<title>MODO 목소리 평가</title> <!-- 브라우저 탭에 보이는 제목 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"> <!-- 글꼴 가져오기 -->
+<style> /* 여기부터 디자인 */
+  :root { --cream: #fff6f2; --peach: #ffe2d8; --coral: #f28c78; --deep-coral: #d75d4c; --ink: #2b211e; --sub: #6b5a54; } /* MODO 색 */
+  * { box-sizing: border-box; } /* 칸 크기를 계산하기 쉽게 맞춤 */
+  body { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; color: var(--ink); font: 400 16px/1.6 "Pretendard Variable", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; } /* 전체 모양 */
+  h1 { margin: 0; font-size: 30px; letter-spacing: -.02em; } /* 큰 제목 */
+  h2 { margin: 44px 0 4px; font-size: 21px; } /* 작은 제목 */
+  p { margin: 0 0 14px; color: var(--sub); } /* 설명 글 */
+  button, select, input { font: inherit; color: inherit; } /* 버튼과 칸도 같은 글꼴 쓰기 */
+  select, input[type=text] { height: 44px; padding: 0 10px; border: 1px solid var(--coral); border-radius: 8px; background: white; } /* 고르는 칸 */
+  .row { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; } /* 한 줄로 놓기 */
+  label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; } /* 칸 이름 */
+  #sentence { width: 100%; } /* 문장 고르는 칸은 길게 */
+  .go { min-height: 48px; padding: 0 26px; border: 0; border-radius: 24px; background: var(--deep-coral); color: white; font-size: 19px; font-weight: 700; cursor: pointer; } /* 중요한 버튼 */
+  .go:disabled { background: var(--sub); cursor: wait; } /* 기다리는 버튼 */
+  .plain { min-height: 44px; border: 0; background: none; font-weight: 600; text-decoration: underline 2px var(--coral); text-underline-offset: 5px; cursor: pointer; } /* 글자 버튼 */
+  :focus-visible { outline: 2px solid var(--deep-coral); outline-offset: 2px; } /* 키보드로 골랐을 때 테두리 */
+  .box { margin-top: 16px; padding: 18px; border-radius: 16px; background: var(--cream); } /* 묶음 상자 */
+  .score { display: grid; grid-template-columns: 210px repeat(5, 44px); align-items: center; } /* 점수 줄 */
+  .score input { justify-self: center; width: 22px; height: 22px; accent-color: var(--deep-coral); } /* 점수 고르기 */
+  .scroll { overflow-x: auto; } /* 표가 넓으면 옆으로 넘기기 */
+  table { width: 100%; margin-top: 12px; border-collapse: collapse; white-space: nowrap; } /* 결과 표 */
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--peach); text-align: left; font-variant-numeric: tabular-nums; } /* 표 칸 */
+  tr.best td { background: var(--peach); font-weight: 700; } /* 가장 좋은 목소리 */
+  @media (max-width: 560px) { .score { grid-template-columns: repeat(5, 1fr); } .score span { grid-column: 1 / -1; } } /* 좁은 화면에서는 이름을 위에 놓기 */
+</style> <!-- 디자인 끝 -->
+</head> <!-- 설정 부분 끝 -->
+<body> <!-- 화면에 보이는 부분 시작 -->
+<h1>MODO 목소리 평가</h1> <!-- 큰 제목 -->
+<p>같은 문장을 여러 목소리로 듣고 점수를 매겨요. 점수는 이 브라우저에 저장돼요.</p> <!-- 설명 -->
+<h2>1. 목소리 듣고 점수 매기기</h2> <!-- 작은 제목 -->
+<label>문장<select id="sentence"></select></label> <!-- 문장 고르기 -->
+<div class="row" style="margin-top:14px"> <!-- 고르는 칸 줄 -->
+<label>평가하는 사람<input type="text" id="who" size="9" placeholder="이름"></label> <!-- 이름 -->
+<label>목소리<select id="voice"></select></label> <!-- 목소리 고르기 -->
+<label>속도<select id="speed"><option>0.9</option><option selected>1</option><option>1.05</option><option>1.15</option></select></label> <!-- 속도 고르기 -->
+<button class="go" id="play">들어보기</button> <!-- 듣기 버튼 -->
+</div> <!-- 고르는 칸 줄 끝 -->
+<p id="info" role="status" style="margin-top:12px">F1~F5는 여자, M1~M5는 남자 목소리예요.</p> <!-- 안내 글 -->
+<form class="box" id="form"> <!-- 점수 매기는 상자 -->
+<div id="scores"></div> <!-- 점수 줄 자리 -->
+<label style="margin:12px 0">잘못 읽은 말<input type="text" id="wrong" placeholder="예: 39,000원을 이상하게 읽음"></label> <!-- 발음 오류 적기 -->
+<button class="go">점수 저장</button> <!-- 저장 버튼 -->
+</form> <!-- 점수 상자 끝 -->
+<h2>2. 결과</h2> <!-- 작은 제목 -->
+<p id="empty">아직 저장한 점수가 없어요.</p> <!-- 비었을 때 글 -->
+<div class="scroll"><table id="result"></table></div> <!-- 결과 표 -->
+<div class="row" style="margin-top:12px"><button class="plain" id="save">엑셀용 파일로 받기</button><button class="plain" id="clear">점수 모두 지우기</button></div> <!-- 결과 버튼 -->
+<h2>3. 듣기(STT) 정확도 재기</h2> <!-- 작은 제목 -->
+<p>고른 문장을 소리 내어 읽으면 얼마나 정확하게 알아듣는지 재요.</p> <!-- 설명 -->
+<button class="go" id="mic">읽기 시작</button> <!-- 녹음 버튼 -->
+<p id="heard" role="status" style="margin-top:12px"></p> <!-- 알아들은 결과 -->
+<div class="scroll"><table id="ears"></table></div> <!-- 듣기 결과 표 -->
+
+<script> // 여기부터 동작
+const $ = (id) => document.getElementById(id); // 화면 조각을 짧게 가져오는 기능
+const SENTENCES = [ // 평가에 쓸 문장
+  "안녕하세요, MODO예요. 오늘은 어떤 걸 찾고 있나요?", "이어폰 좋아요! 예산은 얼마쯤 생각해요?", "첫 번째는 포켓키 플러스, 34,000원. 제일 저렴하고 가벼워요.", // 인사, 질문, 추천
+  "무게는 260g이고, 배터리는 8시간 가요.", "고요 ANC는 129,000원이에요.", "앗, 딱 맞는 게 없어요. 예산을 조금 올려 볼까요?", "운동할 때 쓸 이어폰 10만 원 이하로 찾아줘" // 숫자, 영어, 사과, 사용자 말
+]; // 문장 끝
+const QUESTIONS = [["natural", "자연스러워요"], ["easy", "듣기 편해요"], ["odd", "거슬리거나 불쾌해요"]]; // 점수 항목
+let scores = [], ears = []; // 저장한 점수와 듣기 결과
+try { scores = JSON.parse(localStorage.getItem("modo-voice") || "[]"); ears = JSON.parse(localStorage.getItem("modo-ear") || "[]"); } catch (error) {} // 전에 저장한 것 불러오기
+const keep = () => { try { localStorage.setItem("modo-voice", JSON.stringify(scores)); localStorage.setItem("modo-ear", JSON.stringify(ears)); } catch (error) {} }; // 저장하는 기능
+const options = (id, list) => list.forEach((t) => $(id).add(new Option(t, t))); // 고르는 칸을 채우는 기능
+options("sentence", SENTENCES); // 문장 넣기
+fetch("/voices").then((r) => r.json()).then((d) => options("voice", d.voices)).catch(() => { $("info").textContent = "음성 서버에 연결하지 못했어요. server.py를 켜고 이 주소로 다시 열어 주세요."; }); // 목소리 넣기
+$("scores").innerHTML = QUESTIONS.map(([key, name]) => `<div class="score"><span>${name}</span>${[1, 2, 3, 4, 5].map((n) => `<label style="justify-items:center">${n}<input type="radio" name="${key}" value="${n}" required aria-label="${name} ${n}점"></label>`).join("")}</div>`).join("") + "<p style='margin:8px 0 0'>1은 전혀 아니다, 5는 매우 그렇다예요.</p>"; // 점수 줄 만들기
+const player = new Audio(); // 소리를 들려주는 도구
+let heardOne = null; // 방금 들은 목소리 정보
+
+$("play").onclick = async () => { // 들어보기를 누르면
+  $("play").disabled = true; // 버튼 잠깐 막기
+  $("info").textContent = "목소리를 만드는 중이에요."; // 안내하기
+  try { // 아래를 시도하기
+    const answer = await fetch("/tts", { method: "POST", body: JSON.stringify({ text: $("sentence").value, voice: $("voice").value }) }); // 서버에 부탁하기
+    if (!answer.ok) throw new Error((await answer.json()).error); // 실패하면 이유 알리기
+    const seconds = Number(answer.headers.get("X-Seconds")); // 만드는 데 걸린 시간
+    player.src = URL.createObjectURL(await answer.blob()); // 소리 넣기
+    player.playbackRate = Number($("speed").value); // 속도 정하기
+    await player.play(); // 들려주기
+    heardOne = { voice: $("voice").value, speed: $("speed").value, sentence: $("sentence").value }; // 무엇을 들었는지 기억하기
+    $("info").textContent = `${heardOne.voice}, ${heardOne.speed}배속. 만드는 데 ${seconds.toFixed(1)}초 걸렸어요.`; // 결과 알리기
+  } catch (error) { $("info").textContent = "안 됐어요: " + error.message; } // 오류 알리기
+  $("play").disabled = false; // 버튼 풀기
+}; // 들어보기 끝
+
+$("form").onsubmit = (e) => { // 점수 저장을 누르면
+  e.preventDefault(); // 페이지가 새로 열리지 않게 하기
+  if (!heardOne) { $("info").textContent = "먼저 목소리를 들어 주세요."; return $("play").focus(); } // 안 들었으면 안내하기
+  const form = new FormData($("form")); // 고른 점수 가져오기
+  scores.push({ who: $("who").value.trim() || "이름 없음", ...heardOne, natural: Number(form.get("natural")), easy: Number(form.get("easy")), odd: Number(form.get("odd")), wrong: $("wrong").value.trim() }); // 점수 담기
+  keep(); $("form").reset(); draw(); // 저장하고 표 새로 그리기
+  $("info").textContent = "저장했어요. 다른 목소리도 들어보세요."; // 안내하기
+}; // 저장 끝
+
+function draw() { // 결과 표를 그리는 기능
+  const groups = {}; // 목소리별로 묶는 곳
+  for (const s of scores) (groups[`${s.voice}, ${s.speed}배속`] ||= []).push(s); // 같은 목소리끼리 묶기
+  const mean = (list, key) => list.reduce((sum, s) => sum + s[key], 0) / list.length; // 평균 내는 기능
+  const rows = Object.entries(groups).map(([name, list]) => ({ name, n: list.length, natural: mean(list, "natural"), easy: mean(list, "easy"), odd: mean(list, "odd"), wrong: list.filter((s) => s.wrong).length })); // 묶음마다 평균 내기
+  rows.forEach((r) => { r.total = (r.natural + r.easy + (6 - r.odd)) / 3; }); // 거슬림은 뒤집어서 종합 점수 내기
+  rows.sort((a, b) => b.total - a.total); // 높은 점수부터 놓기
+  $("empty").hidden = rows.length > 0; // 결과가 있으면 빈 글 숨기기
+  $("result").innerHTML = rows.length ? "<tr><th>목소리</th><th>종합</th><th>자연스러움</th><th>편안함</th><th>거슬림</th><th>발음 오류</th><th>평가 수</th></tr>" + rows.map((r, i) => `<tr class="${i ? "" : "best"}"><td>${r.name}</td><td>${r.total.toFixed(1)}</td><td>${r.natural.toFixed(1)}</td><td>${r.easy.toFixed(1)}</td><td>${r.odd.toFixed(1)}</td><td>${r.wrong}번</td><td>${r.n}</td></tr>`).join("") : ""; // 표 넣기
+  $("ears").innerHTML = ears.length ? `<tr><th>읽은 문장</th><th>알아들은 말</th><th>정확도</th><th>시간</th></tr>` : ""; // 듣기 표 제목 넣기
+  for (const e of ears) { const row = $("ears").insertRow(); [e.said, e.heard, e.right + "%", e.sec + "초"].forEach((t) => { row.insertCell().textContent = t; }); } // 듣기 결과 넣기
+} // 표 그리기 끝
+
+$("save").onclick = () => { // 파일로 받기를 누르면
+  const safe = (v) => `"${String(v).replace(/^([=+\-@])/, "'$1").replaceAll('"', '""')}"`; // 엑셀에서 안전하게 열리게 하기
+  const lines = [["평가자", "목소리", "속도", "문장", "자연스러움", "편안함", "거슬림", "발음 오류"], ...scores.map((s) => [s.who, s.voice, s.speed, s.sentence, s.natural, s.easy, s.odd, s.wrong])]; // 줄 만들기
+  const a = document.createElement("a"); // 받는 링크 만들기
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.map((l) => l.map(safe).join(",")).join("\n")], { type: "text/csv" })); // 엑셀에서 한글이 안 깨지게 담기
+  a.download = "MODO_목소리_평가.csv"; // 파일 이름
+  a.click(); // 받기
+}; // 파일 받기 끝
+$("clear").onclick = () => { if (confirm("저장한 점수를 모두 지울까요?")) { scores = []; ears = []; keep(); draw(); } }; // 모두 지우기
+
+function rightness(said, heard) { // 두 문장이 얼마나 같은지 재는 기능
+  const clean = (t) => [...t.replace(/[^가-힣A-Za-z0-9]/g, "")]; // 띄어쓰기와 기호는 빼기
+  const a = clean(said), b = clean(heard); // 비교할 글자들
+  let row = b.map((_, i) => i + 1); row.unshift(0); // 틀린 개수를 세는 줄
+  a.forEach((x, i) => { const next = [i + 1]; b.forEach((y, j) => next.push(Math.min(next[j] + 1, row[j + 1] + 1, row[j] + (x === y ? 0 : 1)))); row = next; }); // 한 글자씩 비교하기
+  return Math.max(0, Math.round((1 - row[b.length] / a.length) * 100)); // 맞은 비율로 바꾸기
+} // 정확도 끝
+
+let recorder = null; // 녹음기
+$("mic").onclick = async () => { // 읽기 버튼을 누르면
+  if (recorder) return recorder.stop(); // 녹음 중이면 끝내기
+  let stream; // 마이크 소리
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (error) { $("heard").textContent = "마이크를 허용해 주세요."; return; } // 마이크 열기
+  const pieces = [], said = $("sentence").value; // 녹음 조각과 읽을 문장
+  recorder = new MediaRecorder(stream); // 녹음기 준비
+  recorder.ondataavailable = (e) => pieces.push(e.data); // 조각 모으기
+  recorder.onstop = async () => { // 녹음이 끝나면
+    stream.getTracks().forEach((t) => t.stop()); recorder = null; // 마이크 끄기
+    $("mic").textContent = "읽기 시작"; $("heard").textContent = "알아듣는 중이에요."; // 안내하기
+    try { // 아래를 시도하기
+      const sound = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await new Blob(pieces).arrayBuffer()); // 녹음 풀기
+      const answer = await fetch("/stt", { method: "POST", body: Int16Array.from(sound.getChannelData(0), (v) => Math.max(-1, Math.min(1, v)) * 32767) }); // 서버에 보내기
+      const data = await answer.json(); // 결과 읽기
+      if (!answer.ok) throw new Error(data.error); // 실패하면 이유 알리기
+      ears.push({ said, heard: data.text || "(못 들음)", right: rightness(said, data.text), sec: Number(answer.headers.get("X-Seconds")).toFixed(1) }); // 결과 담기
+      keep(); draw(); $("heard").textContent = "아래 표에 넣었어요."; // 저장하고 표 그리기
+    } catch (error) { $("heard").textContent = "안 됐어요: " + error.message; } // 오류 알리기
+  }; // 녹음 끝났을 때의 동작 끝
+  recorder.start(); // 녹음 시작
+  $("mic").textContent = "다 읽었어요"; $("heard").textContent = `읽어 주세요: ${said}`; // 안내하기
+}; // 읽기 버튼 끝
+draw(); // 처음 표 그리기
+</script> <!-- 동작 끝 -->
+</body> <!-- 화면 부분 끝 -->
+</html> <!-- 페이지 끝 -->
