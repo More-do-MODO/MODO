@@ -1,0 +1,75 @@
+import { Buffer } from "node:buffer";
+import { shop } from "./shopping.js";
+import { SearchError } from "./offers.js";
+
+const STT = "@cf/openai/whisper-large-v3-turbo";
+const CHAT = "@cf/qwen/qwen3.8-27b";
+
+function reply(data, status = 200) {
+  return Response.json(data, {
+    status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
+  });
+}
+const error = (message, status) => reply({ error: message }, status);
+
+// Only accept the short, uncompressed, mono 16 kHz WAV files made by the client.
+function validWav(bytes) {
+  if (bytes.length < 44 + 3200 || bytes.length > 44 + 30 * 32000) return false;
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return v.getUint32(0) === 0x52494646 && v.getUint32(4, true) === bytes.length - 8 &&
+    v.getUint32(8) === 0x57415645 && v.getUint32(12) === 0x666d7420 &&
+    v.getUint32(16, true) === 16 && v.getUint16(20, true) === 1 &&
+    v.getUint16(22, true) === 1 && v.getUint32(24, true) === 16000 &&
+    v.getUint32(28, true) === 32000 && v.getUint16(32, true) === 2 &&
+    v.getUint16(34, true) === 16 && v.getUint32(36) === 0x64617461 &&
+    v.getUint32(40, true) === bytes.length - 44 && bytes.length % 2 === 0;
+}
+
+async function transcribe(request, ai) {
+  const wav = Buffer.from(await request.arrayBuffer());
+  if (!validWav(wav)) return error("녹음 형식을 확인하고 다시 시도해 주세요.", 400);
+  const result = await ai.run(STT, {
+    audio: wav.toString("base64"), language: "ko", task: "transcribe", vad_filter: true
+  });
+  const text = result.text?.trim();
+  return text ? reply({ text }) : error("목소리가 잘 들리지 않았어요. 다시 말씀해 주세요.", 422);
+}
+
+export default {
+  async fetch(request, env) {
+    const { pathname, origin } = new URL(request.url);
+    const apiKey = env.SERPAPI_KEY?.trim();
+    if (pathname === "/api/status" && request.method === "GET") {
+      return reply({ catalog: apiKey ? "naver" : "reference" });
+    }
+    const speech = pathname === "/api/transcribe";
+    if (!speech && pathname !== "/api/ask") return error("페이지를 찾을 수 없어요.", 404);
+    if (request.method !== "POST") return error("POST 요청만 가능해요.", 405);
+    if (request.headers.has("Origin") && request.headers.get("Origin") !== origin) {
+      return error("이 사이트에서만 요청할 수 있어요.", 403);
+    }
+    const type = request.headers.get("Content-Type")?.split(";")[0].trim();
+    if (type !== (speech ? "audio/wav" : "application/json")) return error("지원하지 않는 형식입니다.", 415);
+    const size = Number(request.headers.get("Content-Length"));
+    if (!size) return error("입력 내용이 없어요.", 400);
+    if (size > (speech ? 960044 : 32768)) return error("입력 내용이 너무 길어요.", 413);
+
+    try {
+      const key = request.headers.get("CF-Connecting-IP") || "local";
+      const { success } = await env.REQUESTS.limit({ key });
+      if (!success) return error("요청이 많아요. 1분 후 다시 시도해 주세요.", 429);
+      if (speech) return await transcribe(request, env.AI);
+      const input = await request.json().catch(() => null);
+      const result = await shop(input, env.AI, CHAT, {
+        key: apiKey, origin, cache: globalThis.caches?.default
+      });
+      return result ? reply(result) : error("질문과 대화 조건을 확인해 주세요. 질문은 500자까지 입력할 수 있어요.", 400);
+    } catch (err) {
+      if (err instanceof SearchError) return error(err.message, err.status);
+      // Do not log audio, conversation text or raw upstream errors.
+      const limited = /\b(429|3036|3040)\b|quota|rate limit/i.test(err.message);
+      if (limited) return error("AI 사용 한도에 도달했어요. 잠시 후 다시 시도해 주세요.", 429);
+      return error(speech ? "음성 인식에 실패했어요. 글로 질문해 주세요." : "AI에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.", 502);
+    }
+  }
+};

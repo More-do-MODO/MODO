@@ -1,0 +1,172 @@
+import { sentences } from "./pronunciation.js";
+
+function systemVoice(text, signal) {
+  return new Promise((resolve,reject) => {
+    const synth = window.speechSynthesis;
+    if (!synth) return reject(new Error("No device voice"));
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = "ko-KR";
+    const voice = synth.getVoices().find(v => v.localService && /^ko\b/i.test(v.lang));
+    if (!voice) return reject(new Error("No local Korean voice"));
+    speech.voice = voice;
+    const cancel = () => { synth.cancel(); done(); };
+    const timeout = setTimeout(cancel,90000);
+    function done(error) {
+      clearTimeout(timeout);
+      signal.removeEventListener("abort",cancel);
+      if (error) reject(error);
+      else resolve();
+    }
+    signal.addEventListener("abort",cancel,{once:true});
+    speech.onend = () => done();
+    speech.onerror = () => done(new Error("Device voice failed"));
+    synth.speak(speech);
+  });
+}
+
+function play(context, buffer, signal) {
+  return new Promise((resolve,reject) => {
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    const cancel = () => { source.stop(); finish(); };
+    function finish(error) {
+      source.disconnect();
+      signal.removeEventListener("abort",cancel);
+      source.onended = null;
+      if (error) reject(error);
+      else resolve();
+    }
+    signal.addEventListener("abort",cancel,{once:true});
+    source.onended = () => finish();
+    try { source.start(); } catch (err) { finish(err); }
+  });
+}
+
+// One pending synthesis at a time. Reuse initialized sessions across turns.
+function synthesizer(notice) {
+  let worker, ready = false, serial = 0;
+  function close() {
+    worker?.terminate();
+    worker = undefined;
+    ready = false;
+  }
+  function render(text, signal) {
+    return new Promise((resolve, reject) => {
+      const id = ++serial;
+      worker ??= new Worker(new URL("./tts-worker.js", import.meta.url), {type:"module"});
+      let timer;
+      function finish(error, data) {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+        worker.onmessage = worker.onerror = null;
+        if (error) {
+          if (!ready || !signal.aborted) close();
+          else worker.postMessage({id:0});
+          reject(error);
+        } else resolve(data);
+      }
+      function cancel() { finish(signal.reason); }
+      function watch() {
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(new Error("Speech timeout")), 90000);
+      }
+      signal.addEventListener("abort", cancel, {once:true});
+      worker.onerror = () => finish(new Error("Speech worker failed"));
+      worker.onmessage = ({data}) => {
+        if (id !== data.id) return;
+        watch();
+        if (data.error) finish(new Error(data.error));
+        else if (data.pcm) finish(null, data);
+        else if (data.ready) {
+          ready = true;
+          notice("목소리를 만들고 있어요…");
+        } else if (data.retry) {
+          notice("일부 음성 파일을 다시 받고 있어요…");
+        } else if (data.progress != null) {
+          notice("음성 모델 준비 중 · " + data.progress + "%");
+        }
+      };
+      watch();
+      worker.postMessage({id, text});
+    });
+  }
+  return {render, close};
+}
+
+export function voiceReader(notice) {
+  let context, current;
+  const engine = synthesizer(notice);
+  const cache = new Map();
+  function prepare() {
+    if (!window.AudioContext) return;
+    try {
+      context ??= new AudioContext();
+      if (context.state !== "running") context.resume().catch(()=>{});
+    } catch { /* A local system voice may still be available. */ }
+  }
+  function stop() {
+    const job = current;
+    current = null;
+    job?.abort();
+    if (job) notice();
+  }
+  async function bufferFor(line, signal) {
+    if (cache.has(line)) return cache.get(line);
+    const {pcm,rate} = await engine.render(line, signal);
+    signal.throwIfAborted();
+    const buffer = context.createBuffer(1, pcm.length, rate);
+    buffer.copyToChannel(pcm, 0);
+    if (cache.size >= 12) cache.delete(cache.keys().next().value);
+    cache.set(line, buffer);
+    return buffer;
+  }
+  async function speak(text) {
+    stop();
+    prepare();
+    const lines = sentences(text);
+    if (!lines.length) return;
+    const job = current = new AbortController();
+    const {signal} = job;
+    let index = 0;
+    try {
+      if (!context) throw new Error("Audio unavailable");
+      if (context.state !== "running") {
+        await Promise.race([context.resume(), new Promise(resolve=>setTimeout(resolve,1000))]);
+      }
+      if (signal.aborted) return;
+      if (context.state !== "running") throw new Error("Audio suspended");
+      if (!cache.has(lines[0])) notice("목소리를 만들고 있어요…");
+      // Synthesize the next sentence during playback. Handle a failure only
+      // after the current sentence finishes so it is never read twice.
+      const load = line => bufferFor(line, signal).then(buffer => ({buffer}), error => ({error}));
+      let next = load(lines[0]);
+      for (; index < lines.length; index++) {
+        const {buffer, error} = await next;
+        if (signal.aborted) return;
+        if (error) throw error;
+        if (context.state !== "running") throw new Error("Audio suspended");
+        if (index+1 < lines.length) next = load(lines[index+1]);
+        notice("Supertonic 2로 읽고 있어요");
+        await play(context, buffer, signal);
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      console.warn("Supertonic 2:", error.message);
+      job.abort();
+      const fallback = current = new AbortController();
+      notice("기기에 설치된 한국어 음성으로 읽고 있어요.");
+      try {
+        await systemVoice(lines.slice(index).join(" "), fallback.signal);
+        if (current === fallback) notice();
+      } catch {
+        if (current === fallback) notice("음성을 재생할 수 없어요. ‘다시 듣기’를 눌러 주세요.");
+      } finally {
+        if (current === fallback) current = null;
+      }
+    } finally {
+      if (current === job) { current = null; notice(); }
+    }
+  }
+  return {prepare, speak, stop, clear(){stop(); cache.clear(); engine.close();}};
+}
