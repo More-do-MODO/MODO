@@ -10,13 +10,13 @@
 | --- | --- | --- |
 | 대화 및 조건 해석 | [Qwen 3.8 27B](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/) | Workers AI의 `@cf/qwen/qwen3.8-27b` |
 | 한국어 음성 인식 | [Whisper Large v3 Turbo](https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/) | Workers AI의 `@cf/openai/whisper-large-v3-turbo` |
-| 한국어 음성 출력 | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) · F3 | 브라우저의 Web Worker에서 ONNX Runtime Web의 WebAssembly CPU 백엔드로 실행 |
+| 한국어 음성 출력 | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) · 목소리 10개 | 브라우저의 Web Worker에서 ONNX Runtime Web의 WebAssembly CPU 백엔드로 실행 |
 
 ### 답변 읽기
 
 처음 음성을 재생할 때 모델과 실행 파일 약 278MB를 사이트에서 내려받습니다. 모델 파일은 브라우저 캐시가 유지되는 동안 재사용합니다. 소리를 끄고 글로만 대화하면 음성 모델을 받지 않습니다. ‘다시 듣기’를 누르면 소리 설정과 관계없이 해당 답변을 읽습니다.
 
-- 한국어 F3 음성에 속도 1.04, 합성 8단계를 적용합니다. 화면에 표시하는 원문은 유지하면서 읽을 때만 가격, 단위, 모델명 등을 풀어 씁니다. 한 문장을 재생하는 동안 다음 문장을 준비합니다.
+- 한국어 음성(기본 F3)에 속도 1.04, 합성 8단계를 적용합니다. 화면에 표시하는 원문은 유지하면서 읽을 때만 가격, 단위, 모델명 등을 풀어 씁니다. 한 문장을 재생하는 동안 다음 문장을 준비합니다.
 - CPU 성능과 메모리에 따라 준비 시간이 달라집니다. 모델을 실행할 수 없으면 기기에 설치된 한국어 음성으로 남은 부분을 읽습니다. 기기 음성도 없으면 다시 듣기 안내를 표시합니다.
 - `npm run dev`, `npm run check`, `npm run deploy`는 모두 [모델 준비 스크립트](scripts/prepare-tts.mjs)를 먼저 실행합니다. 이미 만들어 둔 파일과 `~/.cache/supertonic2`를 순서대로 확인합니다. 파일이 없거나 해시가 다르면 지정한 버전을 Hugging Face에서 받아 SHA-256을 확인합니다.
 - [Cloudflare 정적 파일 크기 제한](https://developers.cloudflare.com/workers/platform/limits/)에 맞춰 모델 원본을 8MiB 단위로 분할합니다. 생성된 `frontend/tts-assets/`는 Git에 포함하지 않습니다. Wrangler를 직접 실행할 때는 먼저 `npm run tts`를 실행하세요.
@@ -35,9 +35,9 @@ PC 화면 위의 ‘휴대폰 마이크’를 누르고 QR 코드를 휴대폰�
 
 휴대폰 마이크는 https 주소에서만 켜지므로 배포한 사이트에서 사용하세요. `localhost`는 휴대폰에서 열 수 없습니다. 처음 배포할 때 Durable Object가 함께 만들어집니다.
 
-## 대화 스타일
+## 목소리와 대화 스타일
 
-화면 위에서 고르거나 "친구처럼 말해 줘", "전문가 모드로 바꿔 줘"라고 말합니다. AI가 만드는 답의 말투가 바뀝니다. 친한 친구는 리뷰가 많은 상품을, 꼼꼼한 전문가는 평점이 높은 상품을 먼저 보여 줍니다. 화면의 고정 안내 문구와 읽는 목소리는 같습니다.
+처음 화면에서 목소리(여성 5, 남성 5)와 대화 스타일을 고릅니다. 위쪽 ‘목소리’ 버튼으로 다시 바꿀 수 있습니다. 대화 스타일은 "친구처럼 말해 줘", "전문가 모드로 바꿔 줘"라고 말합니다. AI가 만드는 답의 말투가 바뀝니다. 친한 친구는 리뷰가 많은 상품을, 꼼꼼한 전문가는 평점이 높은 상품을 먼저 보여 줍니다. 화면의 고정 안내 문구는 같습니다.
 
 ## 말소리 판별
 

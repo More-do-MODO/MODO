@@ -51,7 +51,7 @@ function synthesizer(notice) {
     worker = undefined;
     ready = false;
   }
-  function render(text, signal) {
+  function render(text, signal, voice) {
     return new Promise((resolve, reject) => {
       const id = ++serial;
       worker ??= new Worker(new URL("./tts-worker.js", import.meta.url), {type:"module"});
@@ -88,7 +88,7 @@ function synthesizer(notice) {
         }
       };
       watch();
-      worker.postMessage({id, text});
+      worker.postMessage({id, text, voice});
     });
   }
   return {render, close};
@@ -96,6 +96,7 @@ function synthesizer(notice) {
 
 export function voiceReader(notice) {
   let context, current;
+  let voice = "F3"; // 고른 목소리
   const engine = synthesizer(notice);
   const cache = new Map();
   function prepare() {
@@ -112,13 +113,14 @@ export function voiceReader(notice) {
     if (job) notice();
   }
   async function bufferFor(line, signal) {
-    if (cache.has(line)) return cache.get(line);
-    const {pcm,rate} = await engine.render(line, signal);
+    const chosen = voice, key = chosen + "|" + line; // 목소리마다 따로 보관
+    if (cache.has(key)) return cache.get(key);
+    const {pcm,rate} = await engine.render(line, signal, chosen);
     signal.throwIfAborted();
     const buffer = context.createBuffer(1, pcm.length, rate);
     buffer.copyToChannel(pcm, 0);
     if (cache.size >= 12) cache.delete(cache.keys().next().value);
-    cache.set(line, buffer);
+    cache.set(key, buffer);
     return buffer;
   }
   async function speak(text) {
@@ -136,7 +138,7 @@ export function voiceReader(notice) {
       }
       if (signal.aborted) return;
       if (context.state !== "running") throw new Error("Audio suspended");
-      if (!cache.has(lines[0])) notice("목소리를 만들고 있어요…");
+      if (!cache.has(voice + "|" + lines[0])) notice("목소리를 만들고 있어요…");
       // Synthesize the next sentence during playback. Handle a failure only
       // after the current sentence finishes so it is never read twice.
       const load = line => bufferFor(line, signal).then(buffer => ({buffer}), error => ({error}));
@@ -168,5 +170,6 @@ export function voiceReader(notice) {
       if (current === job) { current = null; notice(); }
     }
   }
-  return {prepare, speak, stop, clear(){stop(); cache.clear(); engine.close();}};
+  function setVoice(name) { stop(); voice = name; } // 목소리 바꾸기
+  return {prepare, speak, stop, setVoice, clear(){stop(); cache.clear(); engine.close();}};
 }
