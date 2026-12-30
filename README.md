@@ -10,6 +10,10 @@
 
 ![MODO 시작 화면](docs/screenshot.png)
 
+시작하면 대화 화면이 열립니다. 가운데 버튼을 누르고 말하거나, 아래에 글로 입력할 수 있습니다.
+
+![MODO 대화 화면](docs/screenshot-chat.png)
+
 ## 발표 자료
 
 미니 해커톤 발표용 슬라이드입니다. [MODO-slides.pptx 내려받기](docs/MODO-slides.pptx)
