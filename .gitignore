@@ -5,3 +5,5 @@ frontend/tts-assets/
 .env*
 *.log
 .DS_Store
+gpu-env/
+__pycache__/

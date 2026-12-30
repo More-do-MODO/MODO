@@ -26,7 +26,6 @@ export class Utterance {
     this.step = Math.max(1, Math.floor(rate / 8000)); // 판별용으로 줄이는 비율
     this.window = new Float32Array(Math.round(rate / this.step * 0.04)); // 판별에 쓰는 40ms
     this.buffer = new Float32Array(30 * rate); // 최대 30초 보관
-    this.recent = []; // 최근 2초의 소리 크기 (다시 들을 때도 기억해요)
     this.reset(); // 처음 상태로
   }
   reset() {
@@ -35,7 +34,6 @@ export class Utterance {
     this.speaking = false; // 말하는 중인지
     this.finished = false; // 끝났는지
     this.noise = 0.002; // 주변 소음 크기
-    this.peak = 0; // 이번에 말한 목소리의 가장 큰 크기
   }
   push(input) {
     if (this.finished) return; // 끝났으면 무시
@@ -63,14 +61,8 @@ export class Utterance {
     const { rate, frames } = this;
     const rms = Math.sqrt(this.energy / frames); // 소리 크기
     this.energy = this.frames = this.filled = 0; // 다음 조각 준비
-    this.recent.push(rms); if (this.recent.length > 50) this.recent.shift(); // 최근 2초 기억
-    const floor = this.recent.length === 50 ? Math.min(...this.recent) : 0; // 2초 내내 깔려 있는 소리
-    const need = this.speaking
-      ? Math.max(0.01, this.noise * 2, this.peak * 0.25) // 말하는 중: 내 목소리보다 훨씬 작은 소리(TV, 옆 사람)는 무시
-      : Math.max(0.012, this.noise * 3); // 말 시작 전
-    const loudEnough = rms >= need && rms >= floor * 1.6; // 크기가 늘 일정한 소리는 잡음
+    const loudEnough = rms >= Math.max(this.speaking ? 0.007 : 0.012, this.noise * (this.speaking ? 2 : 3)); // 소음보다 충분히 큰지
     const voice = loudEnough && voiced(this.window); // 크고 목소리처럼 떨리는지
-    if (voice) this.peak = Math.max(this.peak, rms); // 가장 큰 목소리 기억
     if (!this.speaking) { // 아직 말 시작 전
       if (voice) this.loud += frames; // 목소리 시간 쌓기
       else {

@@ -1,3 +1,4 @@
+import { localAI } from "../local-ai.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker.js";
@@ -136,3 +137,12 @@ test("invalid AI output and provider errors do not leak upstream details", async
     assert.doesNotMatch(await response.text(), /private/);
   }
 });
+
+test("GPU 모드는 Cloudflare AI 대신 이 컴퓨터의 AI를 부른다", async () => { // 로컬 AI
+  const calls = []; // 요청 기록
+  const ai = localAI({ STT_URL: "http://stt", OLLAMA_URL: "http://ollama", OLLAMA_MODEL: "m" }, async (url, o) => { calls.push([url, o.body]); return Response.json(url === "http://stt" ? { text: "안녕" } : { message: { content: "{}" } }); }); // 가짜 서버
+  assert.deepEqual(await ai.run("x", { audio: Buffer.from("abc").toString("base64") }), { text: "안녕" }); // 음성 인식
+  assert.deepEqual(await ai.run("x", { messages: [], temperature: 0.3, max_completion_tokens: 10 }), { response: "{}" }); // 답변
+  assert.equal(calls[1][0], "http://ollama/api/chat"); // 주소
+  assert.equal(JSON.parse(calls[1][1]).think, false); // 생각 과정 끔
+}); // 끝

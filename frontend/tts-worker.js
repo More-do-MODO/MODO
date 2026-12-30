@@ -1,6 +1,7 @@
 // Supertonic 2 runs entirely in this worker, including on devices without WebGPU.
 import { modelFiles } from "./model-files.js";
-import * as ort from "./tts-assets/ort.wasm.bundle.min.mjs";
+import * as cpuOrt from "./tts-assets/ort.wasm.bundle.min.mjs";
+let ort = cpuOrt; // GPU 모드면 바꿔요
 
 const assets = new URL("./tts-assets/", import.meta.url);
 ort.env.wasm.numThreads = 1;
@@ -8,11 +9,20 @@ ort.env.wasm.wasmPaths = { wasm: new URL("ort-wasm-simd-threaded.wasm", assets).
 
 async function load(id) {
   const read = await modelFiles(status => postMessage({id, ...status}));
+  // GPU 모드(npm run dev:gpu)이고 브라우저가 GPU를 쓸 수 있으면 목소리도 GPU에서 만들어요
+  const server = await fetch("/api/status").then(r => r.json()).catch(() => ({}));
+  const gpu = !!(server.gpu && navigator.gpu && await navigator.gpu.requestAdapter({powerPreference:"high-performance"}));
+  if (gpu) {
+    ort = await import("./tts-assets/ort.webgpu.bundle.min.mjs");
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.wasmBinary = await read("ort-gpu.wasm");
+  }
+  console.log("목소리 생성 장치:", gpu ? "GPU" : "CPU");
   async function json(name) {
     return JSON.parse(new TextDecoder().decode(await read(name)));
   }
   async function session(name) {
-    return ort.InferenceSession.create(await read(name + ".onnx"), {executionProviders:["wasm"]});
+    return ort.InferenceSession.create(await read(name + ".onnx"), {executionProviders: gpu ? ["webgpu", "wasm"] : ["wasm"]});
   }
   const {ae, ttl} = await json("tts.json");
   const index = await json("unicode_indexer.json");

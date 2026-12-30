@@ -9,6 +9,8 @@
     "tts": "node scripts/prepare-tts.mjs",
     "predev": "npm run tts",
     "dev": "wrangler dev",
+    "predev:gpu": "npm run tts",
+    "dev:gpu": "wrangler dev -c wrangler.gpu.jsonc",
     "test": "node --test",
     "precheck": "npm run tts",
     "check": "npm test && wrangler deploy --dry-run",

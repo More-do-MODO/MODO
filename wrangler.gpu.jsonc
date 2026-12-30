@@ -1,0 +1,18 @@
+// 학교 워크스테이션용 설정 (npm run dev:gpu). Cloudflare AI를 쓰지 않아서 로그인이 필요 없어요.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "modo-gpu",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./frontend", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "ratelimits": [{ "name": "REQUESTS", "namespace_id": "6200137", "simple": { "limit": 20, "period": 60 } }],
+  "vars": {
+    "LOCAL_AI": "1", // GPU 모드 켜기
+    "STT_URL": "http://127.0.0.1:8771", // 음성 인식 서버 (voice/stt_gpu.py)
+    "OLLAMA_URL": "http://127.0.0.1:11434", // Ollama 주소
+    "OLLAMA_MODEL": "qwen3.5:9b" // 답변 모델 (더 빠르게: qwen3.5:4b)
+  }
+}

@@ -3,6 +3,7 @@ import { shop } from "./shopping.js";
 import { SearchError } from "./offers.js";
 import { roomOK } from "./frontend/link.js";
 export { Room } from "./room.js";
+import { localAI } from "./local-ai.js";
 
 const STT = "@cf/openai/whisper-large-v3-turbo";
 const CHAT = "@cf/qwen/qwen3.8-27b";
@@ -54,7 +55,7 @@ export default {
     const { pathname, origin } = new URL(request.url);
     const apiKey = env.SERPAPI_KEY?.trim();
     if (pathname === "/api/status" && request.method === "GET") {
-      return reply({ catalog: apiKey ? "naver" : "reference" });
+      return reply({ catalog: apiKey ? "naver" : "reference", ...(env.LOCAL_AI && { gpu: true }) });
     }
     if (pathname === "/api/room") return joinRoom(request, env);
     const speech = pathname === "/api/transcribe";
@@ -69,13 +70,14 @@ export default {
     if (!size) return error("입력 내용이 없어요.", 400);
     if (size > (speech ? 960044 : 32768)) return error("입력 내용이 너무 길어요.", 413);
 
+    const ai = env.LOCAL_AI ? localAI(env) : env.AI; // GPU 모드면 이 컴퓨터의 AI
     try {
       const key = request.headers.get("CF-Connecting-IP") || "local";
       const { success } = await env.REQUESTS.limit({ key });
       if (!success) return error("요청이 많아요. 1분 후 다시 시도해 주세요.", 429);
-      if (speech) return await transcribe(request, env.AI);
+      if (speech) return await transcribe(request, ai);
       const input = await request.json().catch(() => null);
-      const result = await shop(input, env.AI, CHAT, {
+      const result = await shop(input, ai, CHAT, {
         key: apiKey, origin, cache: globalThis.caches?.default
       });
       return result ? reply(result) : error("질문과 대화 조건을 확인해 주세요. 질문은 500자까지 입력할 수 있어요.", 400);
