@@ -83,7 +83,19 @@ for (const [path, hash] of Object.entries(hashes)) {
     manifest[name] = {bytes, partSize, checksums, parts: checksums.map((_,i) => part(i))};
   }
 }
-for (const file of ["ort.wasm.bundle.min.mjs", "ort-wasm-simd-threaded.wasm"]) {
+// GPU용 실행 파일은 25MiB가 넘어서 모델처럼 나눠 둬요
+{
+  const data = await readFile(runtime + "ort-wasm-simd-threaded.asyncify.wasm");
+  const id = sha(data).slice(0, 16), checksums = [], parts = [];
+  for (let offset = 0; offset < data.length; offset += partSize) {
+    const chunk = data.subarray(offset, offset + partSize);
+    parts.push("files/ort-gpu." + id + "." + parts.length + ".bin");
+    checksums.push(sha(chunk));
+    await writeFile(join(output, parts.at(-1)), chunk);
+  }
+  manifest["ort-gpu.wasm"] = {bytes: data.length, partSize, checksums, parts};
+}
+for (const file of ["ort.wasm.bundle.min.mjs", "ort-wasm-simd-threaded.wasm", "ort.webgpu.bundle.min.mjs"]) {
   const data = await readFile(runtime + file);
   const target = join(output, file);
   if (!data.equals(await readOptional(target) ?? Buffer.alloc(0))) await writeFile(target, data);

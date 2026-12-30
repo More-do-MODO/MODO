@@ -27,7 +27,7 @@ export async function modelFiles(report) {
   const retry = () => report({retry:true});
   const manifest = JSON.parse(new TextDecoder().decode(await download("manifest.json", null, retry)));
   // 목소리 파일은 고른 것 하나만 받으므로 진행률 계산에는 하나만 넣어요
-  const isVoice = name => /^[FM][1-5]\.json$/.test(name);
+  const isVoice = name => /^[FM][1-5]\.json$/.test(name) || name === "ort-gpu.wasm"; // 골라서 받는 파일
   const total = Object.entries(manifest).reduce((sum, [name, file]) => sum + (isVoice(name) ? 0 : file.bytes), 0) + (manifest["F3.json"]?.bytes || 0);
   let loaded = 0;
   return async function read(name) {

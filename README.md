@@ -102,3 +102,30 @@ npm run deploy -- --secrets-file .dev.vars
 - 음성 읽기는 기본으로 켜져 있습니다. 합성용 답변 텍스트는 브라우저 안에서만 처리합니다. 재생한 음성은 최근 12문장까지 탭 메모리에 보관하며 새 대화를 시작하면 지웁니다.
 - 최근 검색, 관심 상품, 기본 예산은 브라우저의 `localStorage`에 저장됩니다. Worker 코드에서 대화와 녹음을 별도로 저장하거나 로그로 남기지 않습니다.
 - 두 API는 IP 기준 60초당 20회 제한을 공유합니다. 음성 질문은 일반적으로 인식과 대화 두 요청을 사용합니다. Workers AI와 SerpApi의 서비스별 사용 한도도 적용됩니다.
+
+## GPU 모드 (Windows, NVIDIA RTX A4000)
+
+음성 인식(faster-whisper)과 답변(Ollama `qwen3.5:9b`)을 이 컴퓨터의 GPU에서 처리하고, 목소리는 브라우저의 WebGPU로 만듭니다. 상품 검색(SerpApi)은 인터넷을 씁니다.
+
+처음 한 번:
+
+```powershell
+git clone https://github.com/More-do-MODO/MODO.git
+cd MODO
+npm install
+py -m venv gpu-env
+gpu-env\Scripts\python -m pip install -r voice\requirements-gpu.txt
+ollama pull qwen3.5:9b
+```
+
+네이버 검색을 쓰려면 `.dev.vars` 파일에 `SERPAPI_KEY=...`를 넣습니다. 켤 때는 터미널 두 개를 씁니다.
+
+```powershell
+gpu-env\Scripts\python voice\stt_gpu.py
+```
+
+```powershell
+npm run dev:gpu
+```
+
+Chrome에서 http://localhost:8787 을 엽니다. 터미널의 `[GPU]` 줄에 단계별 걸린 시간이 나옵니다.
