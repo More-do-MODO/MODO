@@ -51,7 +51,7 @@ function synthesizer(notice) {
     worker = undefined;
     ready = false;
   }
-  function render(text, signal) {
+  function render(text, signal, voice) {
     return new Promise((resolve, reject) => {
       const id = ++serial;
       worker ??= new Worker(new URL("./tts-worker.js", import.meta.url), {type:"module"});
@@ -88,7 +88,7 @@ function synthesizer(notice) {
         }
       };
       watch();
-      worker.postMessage({id, text});
+      worker.postMessage({id, text, voice});
     });
   }
   return {render, close};
@@ -96,6 +96,7 @@ function synthesizer(notice) {
 
 export function voiceReader(notice) {
   let context, current;
+  let voice = "F3"; // 고른 목소리
   const engine = synthesizer(notice);
   const cache = new Map();
   function prepare() {
@@ -105,6 +106,20 @@ export function voiceReader(notice) {
       if (context.state !== "running") context.resume().catch(()=>{});
     } catch { /* A local system voice may still be available. */ }
   }
+  let loading, loadedFor; // 준비 중인 작업, 준비가 끝난 목소리
+  // 음성 모델을 미리 받아 두고 짧게 한 번 만들어 봐요. 같은 목소리를 준비 중이면 그 작업을 같이 기다려요.
+  function load() {
+    if (loadedFor === voice) return Promise.resolve(); // 이미 준비됨
+    if (loading?.voice === voice && !loading.job.signal.aborted) return loading.promise; // 준비하는 중
+    stop(); // 다른 작업 멈추기
+    const job = current = new AbortController(); // 이번 준비 작업
+    const chosen = voice; // 준비할 목소리
+    const promise = engine.render("네.", job.signal, chosen) // 첫 합성까지 해 두면 다음이 빨라요
+      .then(() => { loadedFor = chosen; }) // 성공하면 기억
+      .finally(() => { if (current === job) { current = null; notice(); } }); // 정리
+    loading = {voice: chosen, job, promise}; // 진행 상황 기억
+    return promise;
+  }
   function stop() {
     const job = current;
     current = null;
@@ -112,19 +127,23 @@ export function voiceReader(notice) {
     if (job) notice();
   }
   async function bufferFor(line, signal) {
-    if (cache.has(line)) return cache.get(line);
-    const {pcm,rate} = await engine.render(line, signal);
+    const chosen = voice, key = chosen + "|" + line; // 목소리마다 따로 보관
+    if (cache.has(key)) return cache.get(key);
+    const {pcm,rate} = await engine.render(line, signal, chosen);
     signal.throwIfAborted();
     const buffer = context.createBuffer(1, pcm.length, rate);
     buffer.copyToChannel(pcm, 0);
     if (cache.size >= 12) cache.delete(cache.keys().next().value);
-    cache.set(line, buffer);
+    cache.set(key, buffer);
     return buffer;
   }
   async function speak(text) {
     stop();
     prepare();
     const lines = sentences(text);
+    // 첫 문장이 길면 쉼표에서 나눠 앞부분부터 먼저 들려줘요.
+    const early = lines[0]?.length > 35 && lines[0].match(/^(.{10,30}?,)\s+(.{8,})$/);
+    if (early) lines.splice(0, 1, early[1], early[2]);
     if (!lines.length) return;
     const job = current = new AbortController();
     const {signal} = job;
@@ -136,7 +155,7 @@ export function voiceReader(notice) {
       }
       if (signal.aborted) return;
       if (context.state !== "running") throw new Error("Audio suspended");
-      if (!cache.has(lines[0])) notice("목소리를 만들고 있어요…");
+      if (!cache.has(voice + "|" + lines[0])) notice("목소리를 만들고 있어요…");
       // Synthesize the next sentence during playback. Handle a failure only
       // after the current sentence finishes so it is never read twice.
       const load = line => bufferFor(line, signal).then(buffer => ({buffer}), error => ({error}));
@@ -168,5 +187,6 @@ export function voiceReader(notice) {
       if (current === job) { current = null; notice(); }
     }
   }
-  return {prepare, speak, stop, clear(){stop(); cache.clear(); engine.close();}};
+  function setVoice(name) { stop(); voice = name; } // 목소리 바꾸기
+  return {prepare, speak, stop, setVoice, load, clear(){stop(); cache.clear(); engine.close(); loadedFor = loading = null;}};
 }

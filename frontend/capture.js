@@ -38,7 +38,8 @@ async function record(signal, onMeter, onTick) {
     await context.resume();
     signal.throwIfAborted();
     stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, autoGainControl: true }
+      // 잡음 억제를 켜고, 조용할 때 소음을 키우는 자동 음량 조절은 꺼요
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false }
     });
     signal.throwIfAborted();
     await context.audioWorklet.addModule("./voice-worklet.js");
@@ -48,7 +49,9 @@ async function record(signal, onMeter, onTick) {
     analyser.fftSize = 256;
     source.connect(analyser);
     node = new AudioWorkletNode(context, "modo-voice", { channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1] });
-    source.connect(node);
+    const highpass = context.createBiquadFilter(); // 낮게 웅 하는 소리를 깎는 거름망
+    highpass.type = "highpass"; highpass.frequency.value = 100; // 100Hz 아래를 줄여요
+    source.connect(highpass); highpass.connect(node);
     node.connect(context.destination);
     onMeter(analyser, () => node.port.postMessage("finish")); // 두 번째 값은 "지금 보내기" 기능
     const samples = await new Promise((resolve, reject) => {
