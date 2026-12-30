@@ -1,6 +1,6 @@
 // GPU 컴퓨터와 Cloudflare를 이어 주는 중계소예요 (Cloudflare Durable Object). 소리와 대화는 저장하지 않아요.
 const STALE = 60000; // 이 시간(밀리초) 동안 상태 알림이 없으면 꺼진 것으로 봐요
-export const LIMIT = { stt: 10000, chat: 13000 }; // GPU 답을 기다리는 최대 시간
+export const LIMIT = { stt: 15000, chat: 35000 }; // GPU 답을 기다리는 최대 시간 (넘으면 Cloudflare로 넘어가요)
 
 export class GpuHub { // 중계소 하나
   constructor(ctx) { this.ctx = ctx; this.waiting = new Map(); } // Cloudflare 도구, 답을 기다리는 요청 목록
