@@ -1,10 +1,12 @@
 import { createHmac } from "node:crypto";
 import { referenceOffers, queryFor, naverOffers, rank } from "./offers.js";
 import { planTurn, explainResults, relevantFacts } from "./conversation.js";
-import { facts } from "./frontend/catalog.js";
+import { facts, FIELDS } from "./frontend/catalog.js";
 
-const types = ["키보드", "이어폰"];
+// 품목은 정해 두지 않고, 짧은 상품 이름이면 모두 받습니다.
+const typeOK = v => typeof v === "string" && /^[가-힣a-zA-Z0-9 ]{1,20}$/.test(v) && v.trim() === v && v !== "" && !/\d{7}/.test(v);
 const features = ["quiet", "small", "keypad", "fit", "water"];
+const isDevice = type => Object.hasOwn(FIELDS, type);
 const actions = ["search", "raise", "explain", "compare", "save", "reply", "reset"];
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const validMax = v => v === "any" || (Number.isSafeInteger(v) && v > 0 && v <= 1_000_000_000);
@@ -15,7 +17,7 @@ const keywordOK = v => typeof v === "string" && /^[가-힣a-zA-Z0-9 .+_-]{1,36}$
 function validContext({wants, asked, picks, focus}) {
   if (!isObject(wants) || !["", "type", "max", "detail", "relax"].includes(asked)) return false;
   for (const [key, value] of Object.entries(wants)) {
-    if (key === "type" && types.includes(value)) continue;
+    if (key === "type" && typeOK(value)) continue;
     if (key === "keyword" && keywordOK(value)) continue;
     if (key === "max" && validMax(value)) continue;
     if (![...features, "light", "long"].includes(key) || value !== true) return false;
@@ -29,8 +31,12 @@ function validContext({wants, asked, picks, focus}) {
 async function recommend(plan, context, budget, provider) {
   const { asked } = context;
   const w = { ...context.wants };
-  if (types.includes(plan.type)) {
-    if (w.type && w.type !== plan.type) { delete w.light; delete w.long; delete w.keyword; }
+  if (typeOK(plan.type)) {
+    // 품목이 바뀌면 이전 품목의 조건을 가져오지 않습니다. 옷을 찾는데 이어폰 예산이 남지 않게 합니다.
+    if (w.type && w.type !== plan.type) {
+      delete w.light; delete w.long; delete w.keyword;
+      if (!(isDevice(w.type) && isDevice(plan.type))) delete w.max;
+    }
     w.type = plan.type;
   }
   if (validMax(plan.max)) w.max = plan.max;
@@ -41,6 +47,7 @@ async function recommend(plan, context, budget, provider) {
   }
   if (w.type === "키보드") { delete w.fit; delete w.water; }
   if (w.type === "이어폰") { delete w.quiet; delete w.keypad; delete w.small; }
+  if (w.type && !isDevice(w.type)) for (const key of [...features, "light", "long"]) delete w[key];
   if (w.small && w.keypad) {
     if (plan.keypad) delete w.small;
     else delete w.keypad;
@@ -72,7 +79,9 @@ async function recommend(plan, context, budget, provider) {
   const offers = provider.key ? await naverOffers(query, w.type, provider) : referenceOffers;
   const ranked = rank(offers, w);
   if (!ranked.length) {
-    const message = provider.key ? "이 검색어로는 네이버에서 가격을 확인할 수 있는 상품을 찾지 못했어요." : "저장된 참고 상품에는 이 조건에 맞는 제품이 없어요.";
+    const message = provider.key ? "이 검색어로는 네이버에서 가격을 확인할 수 있는 상품을 찾지 못했어요."
+      : isDevice(w.type) ? "저장된 참고 상품에는 이 조건에 맞는 제품이 없어요."
+      : "지금은 저장해 둔 키보드와 이어폰만 보여드릴 수 있어요. 아래 링크에서 직접 찾아보세요.";
     return { ...ask("", message + " 다른 조건으로 찾아볼까요?"), query };
   }
   if (plan.action === "raise" && asked === "relax") {
@@ -105,7 +114,7 @@ function sign(details, key) {
 function decide(plan, context, budget, provider) {
   const { picks, focus } = context;
   const reply = answer => ({ action: "reply", answer, context });
-  if (plan.action === "reset") return { action: "reset", answer: "좋아요, 처음부터 다시! 키보드랑 이어폰 중에 뭐 찾아요?",
+  if (plan.action === "reset") return { action: "reset", answer: "좋아요, 처음부터 다시! 어떤 걸 찾아볼까요?",
     context: { wants: {}, asked: "type", picks: [], focus: -1 } };
   if (plan.action === "search" || plan.action === "raise") return recommend(plan, context, budget, provider);
   if (plan.action === "compare" && picks.length < 2) return reply(plan.answer || "어떤 두 제품을 비교할까요?");

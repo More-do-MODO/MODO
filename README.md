@@ -2,7 +2,7 @@
 
 [MODO 열기](https://modo.voice-ai-ko.workers.dev)
 
-키보드와 이어폰을 글이나 한국어 음성으로 찾고 비교하는 서비스입니다. 하나의 Cloudflare Worker가 `frontend/` 정적 파일과 `/api/*` 요청을 처리합니다. 결제는 상품 링크를 통해 판매처에서 진행합니다.
+의류, 뷰티, 생활용품 등 원하는 상품을 글이나 한국어 음성으로 찾고 비교하는 서비스입니다. SerpApi 키가 없으면 저장해 둔 키보드와 이어폰만 보여 줍니다. 하나의 Cloudflare Worker가 `frontend/` 정적 파일과 `/api/*` 요청을 처리합니다. 결제는 상품 링크를 통해 판매처에서 진행합니다.
 
 ## 사용하는 모델
 
@@ -21,6 +21,19 @@
 - `npm run dev`, `npm run check`, `npm run deploy`는 모두 [모델 준비 스크립트](scripts/prepare-tts.mjs)를 먼저 실행합니다. 이미 만들어 둔 파일과 `~/.cache/supertonic2`를 순서대로 확인합니다. 파일이 없거나 해시가 다르면 지정한 버전을 Hugging Face에서 받아 SHA-256을 확인합니다.
 - [Cloudflare 정적 파일 크기 제한](https://developers.cloudflare.com/workers/platform/limits/)에 맞춰 모델 원본을 8MiB 단위로 분할합니다. 생성된 `frontend/tts-assets/`는 Git에 포함하지 않습니다. Wrangler를 직접 실행할 때는 먼저 `npm run tts`를 실행하세요.
 - Supertonic 2에는 [BigScience Open RAIL-M 이용 조건과 사용 제한](https://huggingface.co/Supertone/supertonic-2/blob/75e6727618a02f323c720cba9478152d4bc16ca4/LICENSE)이 적용됩니다. 배포본에 모델 라이선스 원문과 [ONNX Runtime MIT 라이선스](frontend/onnxruntime-LICENSE.txt)를 포함합니다.
+
+## 음성으로 화면 조작
+
+추천 카드의 번호로 말하면 AI를 거치지 않고 바로 실행합니다. 규칙은 [commands.js](frontend/commands.js)에 있습니다.
+
+- "1번과 2번 비교해 줘", "3번 상품 자세히 보여줘", "2번 찜해 줘", "1번 비교에 담아줘"
+- "뒤로 가", "처음 화면으로", "마이페이지 열어줘", "아래로 내려", "소리 꺼 줘", "그만"
+
+## 휴대폰을 마이크로 쓰기
+
+PC 화면 위의 ‘휴대폰 마이크’를 누르고 QR 코드를 휴대폰으로 찍습니다. 휴대폰에서 인식한 글이 PC 대화에 전달됩니다. 두 기기 사이의 메시지는 [Durable Object](room.js)가 전달만 하고 저장하지 않습니다.
+
+휴대폰 마이크는 https 주소에서만 켜지므로 배포한 사이트에서 사용하세요. `localhost`는 휴대폰에서 열 수 없습니다. 처음 배포할 때 Durable Object가 함께 만들어집니다.
 
 ## 네이버 상품 검색
 
