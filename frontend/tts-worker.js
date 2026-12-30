@@ -79,7 +79,7 @@ function prepareAudio(wave, rate) {
   return pcm;
 }
 
-async function generate(id, text, voice) {
+async function generate(id, text, voice, pitch) {
   const {rate, stride, channels, index, voiceStyle, predictor, encoder, estimator, vocoder} = model;
   const {style_dp, style_ttl} = await voiceStyle(voice);
   // The indexer expects decomposed Hangul, including separate final consonants.
@@ -89,7 +89,7 @@ async function generate(id, text, voice) {
   });
   const text_ids = new ort.Tensor("int64", BigInt64Array.from(tokens), [1, tokens.length]);
   const text_mask = mask(tokens.length);
-  const duration = (await run(predictor, {text_ids, text_mask, style_dp})).data[0] / speed;
+  const duration = (await run(predictor, {text_ids, text_mask, style_dp})).data[0] / speed * pitch; // 높여서 틀면 빨라지므로 그만큼 천천히 만들어 말 속도는 유지
   if (!(duration > 0 && duration <= 45)) throw new Error("Invalid speech duration");
   const samples = Math.floor(duration * rate);
   const frames = Math.ceil(samples / stride);
@@ -108,7 +108,7 @@ async function generate(id, text, voice) {
 }
 
 let model, active;
-self.onmessage = async ({data:{id, text, voice = "F3"}}) => {
+self.onmessage = async ({data:{id, text, voice = "F3", pitch = 1}}) => {
   active = id;
   if (!text) return;
   try {
@@ -116,7 +116,7 @@ self.onmessage = async ({data:{id, text, voice = "F3"}}) => {
       model = await load(id);
       postMessage({id, ready:true});
     }
-    if (id === active) await generate(id, text, voice);
+    if (id === active) await generate(id, text, voice, pitch);
   } catch (error) {
     postMessage({id, error:error.message || "Speech synthesis failed"});
   }

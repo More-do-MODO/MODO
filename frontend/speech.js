@@ -1,11 +1,13 @@
 import { sentences } from "./pronunciation.js";
+import { PITCH } from "./persona.js";
 
-function systemVoice(text, signal) {
+function systemVoice(text, signal, pitch) {
   return new Promise((resolve,reject) => {
     const synth = window.speechSynthesis;
     if (!synth) return reject(new Error("No device voice"));
     const speech = new SpeechSynthesisUtterance(text);
     speech.lang = "ko-KR";
+    speech.pitch = pitch; // 기기 음성도 높낮이는 다르게
     const voice = synth.getVoices().find(v => v.localService && /^ko\b/i.test(v.lang));
     if (!voice) return reject(new Error("No local Korean voice"));
     speech.voice = voice;
@@ -24,10 +26,11 @@ function systemVoice(text, signal) {
   });
 }
 
-function play(context, buffer, signal) {
+function play(context, buffer, signal, pitch) {
   return new Promise((resolve,reject) => {
     const source = context.createBufferSource();
     source.buffer = buffer;
+    if (source.playbackRate) source.playbackRate.value = pitch; // 고른 높낮이로 재생
     source.connect(context.destination);
     const cancel = () => { source.stop(); finish(); };
     function finish(error) {
@@ -88,7 +91,7 @@ function synthesizer(notice) {
         }
       };
       watch();
-      worker.postMessage({id, text, voice});
+      worker.postMessage({id, text, voice, pitch: PITCH[voice] || 1});
     });
   }
   return {render, close};
@@ -167,7 +170,7 @@ export function voiceReader(notice) {
         if (context.state !== "running") throw new Error("Audio suspended");
         if (index+1 < lines.length) next = load(lines[index+1]);
         notice("Supertonic 2로 읽고 있어요");
-        await play(context, buffer, signal);
+        await play(context, buffer, signal, PITCH[voice] || 1);
       }
     } catch (error) {
       if (signal.aborted) return;
@@ -176,8 +179,8 @@ export function voiceReader(notice) {
       const fallback = current = new AbortController();
       notice("기기에 설치된 한국어 음성으로 읽고 있어요.");
       try {
-        await systemVoice(lines.slice(index).join(" "), fallback.signal);
-        if (current === fallback) notice();
+        await systemVoice(lines.slice(index).join(" "), fallback.signal, PITCH[voice] || 1);
+        if (current === fallback) notice("고른 목소리 파일을 읽지 못해 기기 기본 음성으로 읽었어요."); // 안내를 남겨 두기
       } catch {
         if (current === fallback) notice("음성을 재생할 수 없어요. ‘다시 듣기’를 눌러 주세요.");
       } finally {
