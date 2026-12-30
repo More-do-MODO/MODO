@@ -11,6 +11,8 @@
     "dev": "wrangler dev",
     "predev:gpu": "npm run tts",
     "dev:gpu": "wrangler dev -c wrangler.gpu.jsonc",
+    "predev:mac": "npm run tts",
+    "dev:mac": "wrangler dev -c wrangler.gpu.jsonc --var OLLAMA_MODEL:qwen3.5:4b",
     "test": "node --test",
     "precheck": "npm run tts",
     "check": "npm test && wrangler deploy --dry-run",

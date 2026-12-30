@@ -4,6 +4,8 @@ import { SearchError } from "./offers.js";
 import { roomOK } from "./frontend/link.js";
 export { Room } from "./room.js";
 import { localAI } from "./local-ai.js";
+import { autoAI, gpuOn, gpuHub } from "./auto-ai.js";
+export { GpuHub } from "./gpu-hub.js";
 
 const STT = "@cf/openai/whisper-large-v3-turbo";
 const CHAT = "@cf/qwen/qwen3.8-27b";
@@ -50,14 +52,37 @@ async function joinRoom(request, env) {
   return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(request);
 }
 
+// 비밀 토큰이 같은지 확인해요. 앞에서부터 비교하다 멈추지 않아서 추측하기 어려워요.
+async function sameToken(given, expected) {
+  const digest = async (v) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v || ""))); // 같은 길이로 바꾸기
+  const [a, b] = await Promise.all([digest(given), digest(expected)]); // 둘 다 바꾸기
+  return a.reduce((diff, byte, i) => diff | (byte ^ b[i]), 0) === 0; // 모두 같은지
+}
+
+// GPU 컴퓨터가 연결해 오는 입구예요. 토큰이 맞아야 들어올 수 있어요.
+async function connectGpu(request, env) {
+  if (!gpuOn(env)) return error("GPU 연결이 꺼져 있어요.", 404);
+  if (request.headers.get("Upgrade") !== "websocket") return error("연결 방식이 올바르지 않아요.", 426);
+  if (!await sameToken(request.headers.get("Authorization"), "Bearer " + env.GPU_TOKEN)) return error("인증에 실패했어요.", 401);
+  return gpuHub(env).fetch(request);
+}
+
+// 지금 어느 AI를 쓰는지 알려 줘요 (/api/status에서 확인)
+async function aiStatus(env) {
+  const state = await gpuHub(env).fetch("https://gpu-hub/status").then((r) => r.json()).catch(() => ({}));
+  return { using: state.stt && state.llm ? "gpu" : "cloudflare", connected: !!state.connected, stt: !!state.stt, llm: !!state.llm };
+}
+
 export default {
   async fetch(request, env) {
     const { pathname, origin } = new URL(request.url);
     const apiKey = env.SERPAPI_KEY?.trim();
     if (pathname === "/api/status" && request.method === "GET") {
-      return reply({ catalog: apiKey ? "naver" : "reference", ...(env.LOCAL_AI && { gpu: true }) });
+      return reply({ catalog: apiKey ? "naver" : "reference", ...(env.LOCAL_AI && { gpu: true }),
+        ...(!env.LOCAL_AI && gpuOn(env) && { ai: await aiStatus(env) }) });
     }
     if (pathname === "/api/room") return joinRoom(request, env);
+    if (pathname === "/api/gpu/connect") return connectGpu(request, env);
     const speech = pathname === "/api/transcribe";
     if (!speech && pathname !== "/api/ask") return error("페이지를 찾을 수 없어요.", 404);
     if (request.method !== "POST") return error("POST 요청만 가능해요.", 405);
@@ -70,7 +95,7 @@ export default {
     if (!size) return error("입력 내용이 없어요.", 400);
     if (size > (speech ? 960044 : 32768)) return error("입력 내용이 너무 길어요.", 413);
 
-    const ai = env.LOCAL_AI ? localAI(env) : env.AI; // GPU 모드면 이 컴퓨터의 AI
+    const ai = env.LOCAL_AI ? localAI(env) : autoAI(env); // 내 컴퓨터 모드, 아니면 GPU 우선 + 자동 전환
     try {
       const key = request.headers.get("CF-Connecting-IP") || "local";
       const { success } = await env.REQUESTS.limit({ key });

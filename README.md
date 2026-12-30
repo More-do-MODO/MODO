@@ -129,3 +129,32 @@ npm run dev:gpu
 ```
 
 Chrome에서 http://localhost:8787 을 엽니다. 터미널의 `[GPU]` 줄에 단계별 걸린 시간이 나옵니다.
+
+## GPU 자동 연결 (배포 사이트 + A4000)
+
+배포 사이트는 그대로 쓰고, GPU 컴퓨터가 켜져 있으면 음성 인식과 답변을 그 컴퓨터에서 처리합니다. 꺼져 있거나 실패하거나 늦으면 Cloudflare Workers AI로 넘어갑니다. 목소리는 지금처럼 브라우저에서 만듭니다. GPU 컴퓨터가 사이트로 먼저 연결(WebSocket)하므로 Cloudflare Tunnel이나 포트 열기가 필요 없습니다.
+
+> 학교 네트워크에서 이런 연결을 써도 되는지 선생님이나 전산 담당자에게 먼저 확인하세요.
+
+GPU 컴퓨터(Windows)에서 처음 한 번. 위 "GPU 모드"의 설치를 마친 뒤 실행합니다.
+
+```powershell
+# 도구 설치 (websockets가 추가됐어요)
+gpu-env\Scripts\python -m pip install -r voice\requirements-gpu.txt
+# 네트워크 확인: "1. ... 됨"이면 진행 (2번은 배포 전이라 "안 됨"이 정상)
+gpu-env\Scripts\python voice\gpu_agent.py --check
+# 비밀 토큰 만들기 (.env.gpu에 저장, 화면의 값은 남에게 보내지 않기)
+gpu-env\Scripts\python voice\gpu_agent.py --setup
+# Cloudflare에 같은 토큰 넣기 (물어보면 위의 값 붙여넣기)
+npx wrangler secret put GPU_TOKEN
+# 배포
+npm run deploy
+# GPU 서버 켜기 ("연결됨"이 뜨면 성공)
+gpu-env\Scripts\python voice\gpu_agent.py
+# Windows 로그인 때 자동 실행 (끌 때는 --uninstall)
+gpu-env\Scripts\python voice\gpu_agent.py --install
+```
+
+- 확인: `https://<배포 주소>/api/status`의 `ai.using`이 `gpu`면 GPU를 쓰는 중입니다.
+- 자동 실행 기록은 `gpu-agent.log`에 남습니다. 소리와 대화 내용은 적지 않습니다.
+- 답변 모델은 빠른 응답을 위해 GPU 메모리에 계속 올려 둡니다.
