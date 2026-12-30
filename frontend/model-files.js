@@ -26,7 +26,9 @@ async function download(path, checksum, retry) {
 export async function modelFiles(report) {
   const retry = () => report({retry:true});
   const manifest = JSON.parse(new TextDecoder().decode(await download("manifest.json", null, retry)));
-  const total = Object.values(manifest).reduce((sum, file) => sum + file.bytes, 0);
+  // 목소리 파일은 고른 것 하나만 받으므로 진행률 계산에는 하나만 넣어요
+  const isVoice = name => /^[FM][1-5]\.json$/.test(name);
+  const total = Object.entries(manifest).reduce((sum, [name, file]) => sum + (isVoice(name) ? 0 : file.bytes), 0) + (manifest["F3.json"]?.bytes || 0);
   let loaded = 0;
   return async function read(name) {
     const {bytes, partSize, parts, checksums} = manifest[name];
@@ -39,7 +41,7 @@ export async function modelFiles(report) {
         const chunk = await download(parts[i], checksums[i], retry);
         data.set(chunk, i * partSize);
         loaded += chunk.length;
-        report({progress: Math.floor(loaded * 100 / total)});
+        report({progress: Math.min(100, Math.floor(loaded * 100 / total))});
       }
     }
     await Promise.all(Array.from({length:Math.min(4, parts.length)}, fill));

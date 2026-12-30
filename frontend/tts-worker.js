@@ -16,14 +16,22 @@ async function load(id) {
   }
   const {ae, ttl} = await json("tts.json");
   const index = await json("unicode_indexer.json");
-  const voice = await json("F3.json");
   const style = ({data, dims}) => new ort.Tensor("float32", Float32Array.from(data.flat(Infinity)), dims);
   // Load one network at a time to avoid keeping multiple full weight buffers in JS.
+  const styles = new Map(); // 한 번 읽은 목소리 보관
+  async function voiceStyle(name) { // 고른 목소리 읽기
+    if (!styles.has(name)) { // 처음 쓰는 목소리면
+      const voice = await json(name + ".json"); // 파일 받기
+      styles.set(name, {style_dp: style(voice.style_dp), style_ttl: style(voice.style_ttl)}); // 보관
+    } // 받기 끝
+    return styles.get(name); // 돌려주기
+  } // 목소리 읽기 끝
   return {
+    voiceStyle,
     rate: ae.sample_rate,
     stride: ae.base_chunk_size * ttl.chunk_compress_factor,
     channels: ttl.latent_dim * ttl.chunk_compress_factor,
-    index, style_dp: style(voice.style_dp), style_ttl: style(voice.style_ttl),
+    index,
     predictor: await session("duration_predictor"),
     encoder: await session("text_encoder"),
     estimator: await session("vector_estimator"),
@@ -51,7 +59,7 @@ async function run(session, inputs) {
 }
 
 const speed = 1.04;
-const steps = 8;
+const steps = 5; // 합성 반복 횟수: 줄이면 빨라지고 음질은 조금 거칠어져요
 
 function prepareAudio(wave, rate) {
   // The model already pads both ends. Leave a short breath between sentences.
@@ -71,8 +79,9 @@ function prepareAudio(wave, rate) {
   return pcm;
 }
 
-async function generate(id, text) {
-  const {rate, stride, channels, index, style_dp, style_ttl, predictor, encoder, estimator, vocoder} = model;
+async function generate(id, text, voice) {
+  const {rate, stride, channels, index, voiceStyle, predictor, encoder, estimator, vocoder} = model;
+  const {style_dp, style_ttl} = await voiceStyle(voice);
   // The indexer expects decomposed Hangul, including separate final consonants.
   const tokens = Array.from("<ko>" + text.normalize("NFKD") + "</ko>", ch => {
     const token = index[ch.codePointAt(0)];
@@ -99,7 +108,7 @@ async function generate(id, text) {
 }
 
 let model, active;
-self.onmessage = async ({data:{id, text}}) => {
+self.onmessage = async ({data:{id, text, voice = "F3"}}) => {
   active = id;
   if (!text) return;
   try {
@@ -107,7 +116,7 @@ self.onmessage = async ({data:{id, text}}) => {
       model = await load(id);
       postMessage({id, ready:true});
     }
-    if (id === active) await generate(id, text);
+    if (id === active) await generate(id, text, voice);
   } catch (error) {
     postMessage({id, error:error.message || "Speech synthesis failed"});
   }

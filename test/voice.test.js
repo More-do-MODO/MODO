@@ -14,7 +14,9 @@ function audioTurn(rate = 48000) {
     for (let i=0;i<Math.round(seconds*50);i++) {
       const frame = Float32Array.from({length: rate / 50}, () => {
         const t = at++ / rate;
-        return volume * (kind === "noise" ? random() : Math.sin(2 * Math.PI * (kind === "rumble" ? 30 : 150) * t));
+        // 사람 말처럼 0.3초마다 잠깐 작아져요. "hum"은 크기가 일정한 웅 소리예요.
+        const dip = kind === "voice" && t % 0.3 > 0.26 ? 0.3 : 1;
+        return dip * volume * (kind === "noise" ? random() : Math.sin(2 * Math.PI * (kind === "rumble" ? 30 : 150) * t));
       });
       const event = detector.push(frame);
       if (event) events.push(event);
@@ -24,18 +26,18 @@ function audioTurn(rate = 48000) {
   return {detector,feed};
 }
 
-test("speech is sent after four quiet seconds, and resumed speech restarts the wait", () => {
+test("speech is sent after three quiet seconds, and resumed speech restarts the wait", () => {
   for (const rate of [16000,44100,48000]) {
     const {detector,feed}=audioTurn(rate);
     assert.deepEqual(feed(5,0.001),[]);
     assert.deepEqual(feed(0.6,0.1),["speech"]);
-    assert.deepEqual(feed(3.8),[]);
+    assert.deepEqual(feed(2.8),[]);
     assert.deepEqual(feed(0.6,0.05),[]);
-    assert.deepEqual(feed(3.8),[]);
+    assert.deepEqual(feed(2.8),[]);
     assert.deepEqual(feed(0.4),["audio"]);
     assert.deepEqual(feed(5),[]);
-    assert.ok(detector.samples().length > rate*5);
-    assert.ok(detector.samples().length < rate*6.5);
+    assert.ok(detector.samples().length > rate*4);
+    assert.ok(detector.samples().length < rate*5.5);
     detector.reset();
     assert.deepEqual(feed(5),[]);
   }
@@ -53,7 +55,21 @@ test("noise and short bumps after speech do not extend the turn", () => {
   assert.deepEqual(feed(0.6,0.1),["speech"]);
   assert.deepEqual(feed(1.5,0.2,"noise"),[]);
   assert.deepEqual(feed(0.06,0.2),[]);
-  assert.deepEqual(feed(2.6,0.05,"noise"),["audio"]);
+  assert.deepEqual(feed(1.6,0.05,"noise"),["audio"]);
+});
+
+test("a steady hum is treated as background, even across turns", () => {
+  const {detector,feed}=audioTurn();
+  feed(5,0.05,"hum");
+  detector.reset();
+  assert.deepEqual(feed(20,0.05,"hum"),[]);
+  assert.deepEqual(feed(1,0.2),["speech"]);
+});
+
+test("a much quieter voice nearby does not keep the turn open", () => {
+  const {feed}=audioTurn();
+  assert.deepEqual(feed(1,0.2),["speech"]);
+  assert.deepEqual(feed(3.4,0.03),["audio"]);
 });
 
 test("the speaker can send right away, but not before speaking", () => {
